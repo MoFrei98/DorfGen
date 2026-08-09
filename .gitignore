@@ -105,3 +105,15 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+
+# --- Ergaenzungen fuer DorfGen (nicht Teil des Templates) ---
+
+# VS Code: rechnerlokale Editor-Einstellungen
+/.vscode/
+
+# Visual Studio: Konvertierungsbericht, reines Artefakt
+/[Uu]pgrade[Ll]og*.htm
+
+# Claude Code: rechnerlokale Berechtigungen.
+# Ein geteiltes .claude/settings.json bliebe bewusst versionierbar.
+/.claude/settings.local.json

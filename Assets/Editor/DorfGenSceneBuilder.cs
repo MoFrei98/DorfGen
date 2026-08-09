@@ -1,0 +1,609 @@
+using DorfGen.Core;
+using DorfGen.UI;
+using TMPro;
+using UnityEditor;
+using UnityEditor.Events;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
+
+namespace DorfGen.EditorTools
+{
+    /// <summary>
+    /// Baut Hauptmenü und Spielfeld-Szene aus Code auf. Die Szenen sind damit
+    /// jederzeit reproduzierbar - statt eines binären Artefakts, das man im
+    /// Diff nicht nachvollziehen kann.
+    /// </summary>
+    public static class DorfGenSceneBuilder
+    {
+        const string ScenesFolder = "Assets/Scenes";
+        const string MainMenuPath = ScenesFolder + "/MainMenu.unity";
+        const string PlayfieldPath = ScenesFolder + "/Playfield.unity";
+
+        static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
+
+        /// <summary>Deko-Sechsecke im Hintergrund: x, y, Höhe, Deckkraft, gefüllt.</summary>
+        static readonly (float X, float Y, float Height, float Alpha, bool Filled)[] DecorHexes =
+        {
+            (-660f, 250f, 240f, 0.10f, false),
+            (-500f, -70f, 150f, 0.13f, true),
+            (640f, 300f, 190f, 0.09f, true),
+            (720f, -60f, 260f, 0.10f, false),
+            (-760f, -330f, 170f, 0.08f, true),
+            (520f, -360f, 210f, 0.11f, false),
+            (180f, 430f, 130f, 0.07f, true),
+            (-230f, -430f, 140f, 0.08f, false),
+        };
+
+        /// <summary>Seitenverhältnis des erzeugten Sechsecks (Breite zu Höhe).</summary>
+        const float HexAspect = 222f / 256f;
+
+        static TMP_FontAsset font;
+        static Sprite roundedFill;
+        static Sprite roundedOutline;
+        static Sprite backdrop;
+        static Sprite hexFill;
+        static Sprite hexOutline;
+
+        [MenuItem("DorfGen/Szenen neu aufbauen (Hauptmenü + Spielfeld)", false, 20)]
+        public static void RebuildScenes()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+
+            if (!EnsureFont())
+            {
+                // Nach dem Paketimport stehen die Assets erst im nächsten Frame in
+                // der Datenbank. Dann selbst weiterbauen, statt den Nutzer nochmal
+                // klicken zu lassen.
+                EditorApplication.delayCall += ContinueAfterImport;
+                return;
+            }
+
+            BuildEverything();
+        }
+
+        static void ContinueAfterImport()
+        {
+            font = ResolveFont();
+            if (font == null)
+            {
+                Debug.LogError("[DorfGen] Die TextMeshPro Essential Resources ließen sich nicht laden. " +
+                               "Bitte einmal 'Window > TextMeshPro > Import TMP Essential Resources' " +
+                               "ausführen und den Menüpunkt erneut starten.");
+                return;
+            }
+
+            BuildEverything();
+        }
+
+        static void BuildEverything()
+        {
+            DorfGenUIArt.EnsureGenerated();
+            LoadSprites();
+
+            DorfGenUIArt.EnsureFolder(ScenesFolder);
+            BuildMainMenu();
+            BuildPlayfield();
+            RegisterBuildScenes();
+
+            EditorSceneManager.OpenScene(MainMenuPath, OpenSceneMode.Single);
+
+            // Die neue Szene im Project-Fenster markieren, damit sichtbar ist,
+            // dass tatsächlich etwas entstanden ist.
+            var mainMenuAsset = AssetDatabase.LoadAssetAtPath<Object>(MainMenuPath);
+            Selection.activeObject = mainMenuAsset;
+            EditorGUIUtility.PingObject(mainMenuAsset);
+
+            Debug.Log($"[DorfGen] Szenen erzeugt: {MainMenuPath} und {PlayfieldPath}. " +
+                      "Beide sind in den Build Settings eingetragen, MainMenu als Startszene.");
+        }
+
+        [MenuItem("DorfGen/Nur UI-Grafiken neu erzeugen", false, 21)]
+        public static void RebuildArtOnly()
+        {
+            DorfGenUIArt.EnsureGenerated();
+            Debug.Log($"[DorfGen] UI-Grafiken neu erzeugt unter {DorfGenUIArt.Folder}.");
+        }
+
+        // ------------------------------------------------------------ Hauptmenü
+
+        static void BuildMainMenu()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var actions = CreateSystems();
+            CreateCamera();
+            CreateEventSystem();
+
+            var canvas = CreateCanvas("MainMenuCanvas");
+            var root = (RectTransform)canvas.transform;
+
+            // Sichtbar speichern - MainMenuController blendet zur Laufzeit selbst aus.
+            var fadeGroup = canvas.gameObject.AddComponent<CanvasGroup>();
+            fadeGroup.alpha = 1f;
+
+            CreateBackdrop(root);
+            CreateDecor(root);
+
+            var content = CreateContentColumn(root);
+            CreateLogo(content);
+
+            var title = NewText("Titel", content, "DorfGen", 116f, DorfGenPalette.Forest,
+                TextAlignmentOptions.Center, FontStyles.Bold);
+            title.characterSpacing = 4f;
+            AddLayout(title.rectTransform, -1f, 126f);
+
+            var tagline = NewText("Untertitel", content,
+                "Kachel für Kachel eine Landschaft wachsen lassen.",
+                30f, DorfGenPalette.Slate);
+            AddLayout(tagline.rectTransform, -1f, 42f);
+
+            AddSpacer(content, "Abstand", 28f);
+
+            var buttons = CreateButtonStack(content);
+            var startButton = CreatePrimaryButton(buttons, "Button_Starten", "Starten");
+            var quitButton = CreateSecondaryButton(buttons, "Button_Beenden", "Beenden");
+
+            UnityEventTools.AddPersistentListener(startButton.onClick, actions.StartGame);
+            UnityEventTools.AddPersistentListener(quitButton.onClick, actions.QuitApplication);
+
+            AddSpacer(content, "Abstand_Hinweis", 10f);
+
+            var hint = NewText("Hinweis_Escape", content, "Esc beendet die Anwendung", 19f,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
+            AddLayout(hint.rectTransform, -1f, 26f);
+
+            CreateFooter(root);
+
+            var controller = canvas.gameObject.AddComponent<MainMenuController>();
+            Wire(controller, ("fadeGroup", fadeGroup), ("content", content), ("firstSelected", startButton));
+
+            EditorSceneManager.SaveScene(scene, MainMenuPath);
+        }
+
+        static RectTransform CreateContentColumn(RectTransform root)
+        {
+            var content = NewRect("Content", root);
+            content.anchorMin = content.anchorMax = new Vector2(0.5f, 0.5f);
+            content.pivot = new Vector2(0.5f, 0.5f);
+            content.anchoredPosition = new Vector2(0f, 24f);
+            content.sizeDelta = new Vector2(900f, 0f);
+
+            var column = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            column.childAlignment = TextAnchor.MiddleCenter;
+            column.spacing = 12f;
+            column.childControlWidth = true;
+            column.childControlHeight = true;
+            column.childForceExpandWidth = true;
+            column.childForceExpandHeight = false;
+
+            // Höhe folgt dem Inhalt, Breite bleibt bei den gesetzten 900.
+            var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            return content;
+        }
+
+        static RectTransform CreateButtonStack(RectTransform content)
+        {
+            var buttons = NewRect("Buttons", content);
+
+            var stack = buttons.gameObject.AddComponent<VerticalLayoutGroup>();
+            stack.childAlignment = TextAnchor.MiddleCenter;
+            stack.spacing = 16f;
+            stack.childControlWidth = true;
+            stack.childControlHeight = true;
+            stack.childForceExpandWidth = false;
+            stack.childForceExpandHeight = false;
+
+            return buttons;
+        }
+
+        static void CreateLogo(RectTransform content)
+        {
+            var holder = NewRect("Logo", content);
+            AddLayout(holder, -1f, 132f);
+
+            var mark = NewImage("Wabe", holder, hexFill, DorfGenPalette.Moss);
+            mark.raycastTarget = false;
+            Center(mark.rectTransform, new Vector2(132f * HexAspect, 132f));
+
+            var inner = NewImage("Wabe_Innen", mark.transform, hexOutline,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Cream, 0.8f));
+            inner.raycastTarget = false;
+            Center(inner.rectTransform, new Vector2(74f * HexAspect, 74f));
+        }
+
+        static void CreateBackdrop(RectTransform root)
+        {
+            var image = NewImage("Hintergrund", root, backdrop, Color.white);
+            image.raycastTarget = false;
+            Stretch(image.rectTransform);
+        }
+
+        static void CreateDecor(RectTransform root)
+        {
+            var decor = NewRect("Deko", root);
+            Stretch(decor);
+
+            for (int i = 0; i < DecorHexes.Length; i++)
+            {
+                var spec = DecorHexes[i];
+                var sprite = spec.Filled ? hexFill : hexOutline;
+
+                var hex = NewImage($"Wabe_{i + 1:00}", decor, sprite,
+                    DorfGenPalette.WithAlpha(DorfGenPalette.Moss, spec.Alpha));
+                hex.raycastTarget = false;
+
+                Center(hex.rectTransform, new Vector2(spec.Height * HexAspect, spec.Height));
+                hex.rectTransform.anchoredPosition = new Vector2(spec.X, spec.Y);
+            }
+        }
+
+        static void CreateFooter(RectTransform root)
+        {
+            var note = NewText("Fusszeile_Thesis", root,
+                "Demonstrator zur Bachelorarbeit · Stilkontrollierte Generierung von 2D-Tile-Sprites",
+                19f, DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.9f),
+                TextAlignmentOptions.Left);
+            AnchorTo(note.rectTransform, new Vector2(0f, 0f), new Vector2(48f, 34f), new Vector2(1100f, 30f));
+
+            var version = NewText("Fusszeile_Version", root, "Prototyp (MVP)", 19f,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.9f), TextAlignmentOptions.Right);
+            AnchorTo(version.rectTransform, new Vector2(1f, 0f), new Vector2(-48f, 34f), new Vector2(420f, 30f));
+            version.gameObject.AddComponent<VersionLabel>();
+        }
+
+        // ----------------------------------------------------------- Spielfeld
+
+        static void BuildPlayfield()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var actions = CreateSystems();
+            CreateCamera();
+            CreateEventSystem();
+            CreateGlobalLight();
+
+            var canvas = CreateCanvas("HudCanvas");
+            var root = (RectTransform)canvas.transform;
+
+            CreateBackdrop(root);
+            CreateDecor(root);
+
+            var placeholder = NewText("Platzhalter", root,
+                "Spielfeld – das Wabengitter folgt im nächsten Schritt",
+                38f, DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.9f));
+            Stretch(placeholder.rectTransform);
+
+            // Beenden oben rechts, auf jedem Screen erreichbar (GDD Abschnitt 4).
+            var quitButton = CreateIconButton(root, "Button_Beenden", "×");
+            AnchorTo(quitButton.image.rectTransform, new Vector2(1f, 1f),
+                new Vector2(-36f, -36f), new Vector2(72f, 72f));
+            UnityEventTools.AddPersistentListener(quitButton.onClick, actions.QuitApplication);
+
+            var back = NewText("Hinweis_Escape", root, "Esc beendet die Anwendung", 19f,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
+            AnchorTo(back.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(600f, 28f));
+
+            EditorSceneManager.SaveScene(scene, PlayfieldPath);
+        }
+
+        // ------------------------------------------------------------- Bausteine
+
+        static AppActions CreateSystems()
+        {
+            var go = new GameObject("Systems", typeof(AppActions), typeof(QuitOnEscape));
+            return go.GetComponent<AppActions>();
+        }
+
+        static void CreateCamera()
+        {
+            var go = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener))
+            {
+                tag = "MainCamera"
+            };
+            go.transform.position = new Vector3(0f, 0f, -10f);
+
+            var camera = go.GetComponent<Camera>();
+            camera.orthographic = true;
+            camera.orthographicSize = 5.4f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = DorfGenPalette.BackdropStops[1];
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 100f;
+
+            // URP hängt seine Kameradaten sonst erst zur Laufzeit an - explizit
+            // gesetzt bleibt die Szene auch im Inspector vollständig.
+            go.AddComponent<UniversalAdditionalCameraData>();
+        }
+
+        static void CreateGlobalLight()
+        {
+            var go = new GameObject("Global Light 2D");
+            var light = go.AddComponent<Light2D>();
+            light.lightType = Light2D.LightType.Global;
+            light.intensity = 1f;
+            light.color = Color.white;
+        }
+
+        static void CreateEventSystem()
+        {
+            var go = new GameObject("EventSystem", typeof(EventSystem));
+            var module = go.AddComponent<InputSystemUIInputModule>();
+
+            // Greift auf die projektweiten Actions zu (Assets/Settings/InputSystem_Actions).
+            module.AssignDefaultActions();
+        }
+
+        static Canvas CreateCanvas(string name)
+        {
+            var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1;
+
+            var scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = ReferenceResolution;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            return canvas;
+        }
+
+        static Button CreatePrimaryButton(RectTransform parent, string name, string label)
+        {
+            var button = CreateButtonShell(parent, name);
+
+            var colors = button.colors;
+            colors.normalColor = DorfGenPalette.Moss;
+            colors.highlightedColor = DorfGenPalette.MossLight;
+            colors.pressedColor = DorfGenPalette.MossDark;
+            colors.selectedColor = DorfGenPalette.MossLight;
+            colors.disabledColor = DorfGenPalette.Line;
+            colors.fadeDuration = 0.12f;
+            button.colors = colors;
+
+            var text = NewText("Beschriftung", button.transform, label, 34f,
+                DorfGenPalette.Cream, TextAlignmentOptions.Center, FontStyles.Bold);
+            Stretch(text.rectTransform);
+
+            return button;
+        }
+
+        static Button CreateSecondaryButton(RectTransform parent, string name, string label)
+        {
+            var button = CreateButtonShell(parent, name);
+
+            var colors = button.colors;
+            colors.normalColor = new Color(1f, 1f, 1f, 0.5f);
+            colors.highlightedColor = new Color(1f, 1f, 1f, 0.92f);
+            colors.pressedColor = DorfGenPalette.WithAlpha(DorfGenPalette.Line, 0.9f);
+            colors.selectedColor = new Color(1f, 1f, 1f, 0.92f);
+            colors.disabledColor = new Color(1f, 1f, 1f, 0.25f);
+            colors.fadeDuration = 0.12f;
+            button.colors = colors;
+
+            var outline = NewImage("Rahmen", button.transform, roundedOutline,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Line, 0.95f), Image.Type.Sliced);
+            outline.raycastTarget = false;
+            Stretch(outline.rectTransform);
+
+            var text = NewText("Beschriftung", button.transform, label, 32f,
+                DorfGenPalette.Forest, TextAlignmentOptions.Center);
+            Stretch(text.rectTransform);
+
+            return button;
+        }
+
+        /// <summary>
+        /// Der Button färbt sein Image über die Color-Tint-Zustände. Deshalb bleibt
+        /// die Bildfarbe weiß - so stehen die echten Farben im Inspector und nicht
+        /// als Produkt aus zwei Werten.
+        /// </summary>
+        static Button CreateButtonShell(RectTransform parent, string name)
+        {
+            var image = NewImage(name, parent, roundedFill, Color.white, Image.Type.Sliced);
+            AddLayout(image.rectTransform, 380f, 84f);
+
+            var button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.ColorTint;
+
+            image.gameObject.AddComponent<UIButtonMotion>();
+
+            return button;
+        }
+
+        static Button CreateIconButton(RectTransform parent, string name, string glyph)
+        {
+            var image = NewImage(name, parent, roundedFill, Color.white, Image.Type.Sliced);
+
+            var button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.ColorTint;
+
+            var colors = button.colors;
+            colors.normalColor = new Color(1f, 1f, 1f, 0.75f);
+            colors.highlightedColor = DorfGenPalette.WithAlpha(DorfGenPalette.Terracotta, 0.95f);
+            colors.pressedColor = DorfGenPalette.Terracotta;
+            colors.selectedColor = new Color(1f, 1f, 1f, 0.9f);
+            colors.fadeDuration = 0.12f;
+            button.colors = colors;
+
+            image.gameObject.AddComponent<UIButtonMotion>();
+
+            var text = NewText("Beschriftung", button.transform, glyph, 40f,
+                DorfGenPalette.Forest, TextAlignmentOptions.Center, FontStyles.Bold);
+            Stretch(text.rectTransform);
+
+            return button;
+        }
+
+        // --------------------------------------------------------------- Helfer
+
+        static RectTransform NewRect(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            return rect;
+        }
+
+        static Image NewImage(string name, Transform parent, Sprite sprite, Color color,
+            Image.Type type = Image.Type.Simple)
+        {
+            var rect = NewRect(name, parent);
+            var image = rect.gameObject.AddComponent<Image>();
+
+            image.sprite = sprite;
+            image.color = color;
+            image.type = type;
+            if (type == Image.Type.Sliced)
+                image.pixelsPerUnitMultiplier = 1f;
+
+            return image;
+        }
+
+        static TextMeshProUGUI NewText(string name, Transform parent, string text, float size, Color color,
+            TextAlignmentOptions alignment = TextAlignmentOptions.Center,
+            FontStyles style = FontStyles.Normal)
+        {
+            var rect = NewRect(name, parent);
+            var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
+
+            if (font != null) label.font = font;
+            label.text = text;
+            label.fontSize = size;
+            label.color = color;
+            label.fontStyle = style;
+            label.alignment = alignment;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.raycastTarget = false;
+
+            return label;
+        }
+
+        static void AddSpacer(RectTransform parent, string name, float height)
+        {
+            AddLayout(NewRect(name, parent), -1f, height);
+        }
+
+        static LayoutElement AddLayout(RectTransform rect, float preferredWidth, float preferredHeight)
+        {
+            var element = rect.gameObject.AddComponent<LayoutElement>();
+            if (preferredWidth > 0f) element.preferredWidth = preferredWidth;
+            if (preferredHeight > 0f) element.preferredHeight = preferredHeight;
+            return element;
+        }
+
+        static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+
+        static void Center(RectTransform rect, Vector2 size)
+        {
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = size;
+        }
+
+        static void AnchorTo(RectTransform rect, Vector2 anchor, Vector2 offset, Vector2 size)
+        {
+            rect.anchorMin = rect.anchorMax = anchor;
+            rect.pivot = anchor;
+            rect.anchoredPosition = offset;
+            rect.sizeDelta = size;
+        }
+
+        /// <summary>
+        /// Setzt private [SerializeField]-Referenzen, ohne sie öffentlich machen
+        /// zu müssen - im Inspector sind sie danach ganz normal sichtbar.
+        /// </summary>
+        static void Wire(Object target, params (string Field, Object Value)[] references)
+        {
+            var serialized = new SerializedObject(target);
+
+            foreach (var (field, value) in references)
+            {
+                var property = serialized.FindProperty(field);
+                if (property == null)
+                {
+                    Debug.LogError($"[DorfGen] Feld '{field}' an {target.GetType().Name} nicht gefunden.");
+                    continue;
+                }
+
+                property.objectReferenceValue = value;
+            }
+
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void LoadSprites()
+        {
+            roundedFill = DorfGenUIArt.Load(DorfGenUIArt.RoundedFill);
+            roundedOutline = DorfGenUIArt.Load(DorfGenUIArt.RoundedOutline);
+            backdrop = DorfGenUIArt.Load(DorfGenUIArt.Backdrop);
+            hexFill = DorfGenUIArt.Load(DorfGenUIArt.HexFill);
+            hexOutline = DorfGenUIArt.Load(DorfGenUIArt.HexOutline);
+        }
+
+        static void RegisterBuildScenes()
+        {
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene(MainMenuPath, true),
+                new EditorBuildSettingsScene(PlayfieldPath, true),
+            };
+        }
+
+        /// <summary>
+        /// Sorgt dafür, dass eine TMP-Schrift bereitsteht, und importiert die
+        /// Essential Resources notfalls selbst. Liefert false, wenn der Import
+        /// erst noch verarbeitet werden muss.
+        /// </summary>
+        static bool EnsureFont()
+        {
+            font = ResolveFont();
+            if (font != null)
+                return true;
+
+            Debug.Log("[DorfGen] TextMeshPro Essential Resources fehlen und werden importiert.");
+            TMP_PackageResourceImporter.ImportResources(true, false, false);
+            AssetDatabase.Refresh();
+
+            font = ResolveFont();
+            return font != null;
+        }
+
+        static TMP_FontAsset ResolveFont()
+        {
+            // TMP_Settings.defaultFontAsset greift auf instance zu und wirft,
+            // solange die Essential Resources fehlen - deshalb vorher prüfen.
+            if (Resources.Load<TMP_Settings>("TMP Settings") != null && TMP_Settings.defaultFontAsset != null)
+                return TMP_Settings.defaultFontAsset;
+
+            foreach (string guid in AssetDatabase.FindAssets("t:TMP_FontAsset"))
+            {
+                var candidate = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(guid));
+                if (candidate != null)
+                    return candidate;
+            }
+
+            return null;
+        }
+    }
+}
