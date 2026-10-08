@@ -1,4 +1,5 @@
 using DorfGen.Core;
+using DorfGen.Playfield;
 using DorfGen.UI;
 using TMPro;
 using UnityEditor;
@@ -8,6 +9,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.Tilemaps;
 using UnityEngine.UI;
 
 namespace DorfGen.EditorTools
@@ -47,6 +49,8 @@ namespace DorfGen.EditorTools
         static Sprite backdrop;
         static Sprite hexFill;
         static Sprite hexOutline;
+        static Sprite tileFill;
+        static Sprite tileOutline;
 
         [MenuItem("DorfGen/Szenen neu aufbauen (Hauptmenü + Spielfeld)", false, 20)]
         public static void RebuildScenes()
@@ -266,20 +270,23 @@ namespace DorfGen.EditorTools
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var actions = CreateSystems();
-            CreateCamera();
+            var camera = CreateCamera();
             CreateEventSystem();
             CreateGlobalLight();
 
+            // Der Hintergrund braucht einen eigenen Canvas hinter der Spielwelt:
+            // im Overlay-HUD läge er über dem Spielfeld und würde es verdecken.
+            var background = CreateCanvas("HintergrundCanvas");
+            background.renderMode = RenderMode.ScreenSpaceCamera;
+            background.worldCamera = camera;
+            background.planeDistance = 50f;
+            background.sortingOrder = -100;
+            CreateBackdrop((RectTransform)background.transform);
+
+            CreateBoard();
+
             var canvas = CreateCanvas("HudCanvas");
             var root = (RectTransform)canvas.transform;
-
-            CreateBackdrop(root);
-            CreateDecor(root);
-
-            var placeholder = NewText("Platzhalter", root,
-                "Spielfeld – das Wabengitter folgt im nächsten Schritt",
-                38f, DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.9f));
-            Stretch(placeholder.rectTransform);
 
             // Beenden oben rechts, auf jedem Screen erreichbar (GDD Abschnitt 4).
             var quitButton = CreateIconButton(root, "Button_Beenden", "×");
@@ -287,11 +294,78 @@ namespace DorfGen.EditorTools
                 new Vector2(-36f, -36f), new Vector2(72f, 72f));
             UnityEventTools.AddPersistentListener(quitButton.onClick, actions.QuitApplication);
 
-            var back = NewText("Hinweis_Escape", root, "Esc beendet die Anwendung", 19f,
+            var hint = NewText("Hinweis", root,
+                "Klick auf ein freies Feld legt eine Kachel an · Esc beendet die Anwendung", 19f,
                 DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
-            AnchorTo(back.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(600f, 28f));
+            AnchorTo(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(1000f, 28f));
 
             EditorSceneManager.SaveScene(scene, PlayfieldPath);
+        }
+
+        static void CreateBoard()
+        {
+            var placedTile = CreateTileAsset("tile_placeholder", tileFill, DorfGenPalette.Moss);
+            var freeCellTile = CreateTileAsset("tile_free_cell", tileOutline,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Moss, 0.5f));
+            var hoverTile = CreateTileAsset("tile_hover", tileFill, new Color(1f, 1f, 1f, 0.3f));
+            var previewTile = CreateTileAsset("tile_preview", tileFill,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Moss, 0.4f));
+
+            var go = new GameObject("Spielfeld", typeof(Grid));
+            var grid = go.GetComponent<Grid>();
+            grid.cellLayout = GridLayout.CellLayout.Rectangle;
+            grid.cellSize = new Vector3(1f, 1f, 0f);
+
+            // Zelle (0,0) läge sonst mit ihrer linken unteren Ecke im Ursprung -
+            // so sitzt die Startkachel genau in der Bildmitte.
+            go.transform.position = new Vector3(-0.5f, -0.5f, 0f);
+
+            var freeCells = CreateTilemap("Freie_Felder", go.transform);
+            var tiles = CreateTilemap("Kacheln", go.transform);
+
+            // Die Mouse-over-Markierung liegt über den Karten.
+            var hover = CreateTilemap("Hover", go.transform);
+            hover.GetComponent<TilemapRenderer>().sortingOrder = 1;
+
+            var controller = go.AddComponent<PlayfieldController>();
+            Wire(controller, ("tiles", tiles), ("freeCells", freeCells), ("hover", hover),
+                ("placedTile", placedTile), ("freeCellTile", freeCellTile),
+                ("hoverTile", hoverTile), ("previewTile", previewTile));
+
+            // Startaufstellung direkt in die Szene malen, damit das Spielfeld schon
+            // im Editor sichtbar ist. Zur Laufzeit liest der Controller sie wieder aus.
+            tiles.SetTile(Vector3Int.zero, placedTile);
+            controller.CreatePlayfield();
+        }
+
+        static Tilemap CreateTilemap(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(Tilemap), typeof(TilemapRenderer));
+            go.transform.SetParent(parent, false);
+            return go.GetComponent<Tilemap>();
+        }
+
+        /// <summary>
+        /// Legt das Tile-Asset an oder aktualisiert ein vorhandenes. So bleibt die
+        /// GUID stabil und Verweise darauf gehen beim Neuaufbau nicht verloren.
+        /// </summary>
+        static Tile CreateTileAsset(string name, Sprite sprite, Color color)
+        {
+            string path = $"{DorfGenUIArt.TileFolder}/{name}.asset";
+
+            var tile = AssetDatabase.LoadAssetAtPath<Tile>(path);
+            if (tile == null)
+            {
+                tile = ScriptableObject.CreateInstance<Tile>();
+                AssetDatabase.CreateAsset(tile, path);
+            }
+
+            tile.sprite = sprite;
+            tile.color = color;
+            EditorUtility.SetDirty(tile);
+            AssetDatabase.SaveAssetIfDirty(tile);
+
+            return tile;
         }
 
         // ------------------------------------------------------------- Bausteine
@@ -302,7 +376,7 @@ namespace DorfGen.EditorTools
             return go.GetComponent<AppActions>();
         }
 
-        static void CreateCamera()
+        static Camera CreateCamera()
         {
             var go = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener))
             {
@@ -321,6 +395,8 @@ namespace DorfGen.EditorTools
             // URP hängt seine Kameradaten sonst erst zur Laufzeit an - explizit
             // gesetzt bleibt die Szene auch im Inspector vollständig.
             go.AddComponent<UniversalAdditionalCameraData>();
+
+            return camera;
         }
 
         static void CreateGlobalLight()
@@ -559,6 +635,8 @@ namespace DorfGen.EditorTools
             backdrop = DorfGenUIArt.Load(DorfGenUIArt.Backdrop);
             hexFill = DorfGenUIArt.Load(DorfGenUIArt.HexFill);
             hexOutline = DorfGenUIArt.Load(DorfGenUIArt.HexOutline);
+            tileFill = DorfGenUIArt.Load(DorfGenUIArt.TileFill, DorfGenUIArt.TileFolder);
+            tileOutline = DorfGenUIArt.Load(DorfGenUIArt.TileOutline, DorfGenUIArt.TileFolder);
         }
 
         static void RegisterBuildScenes()

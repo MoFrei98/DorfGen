@@ -5,7 +5,8 @@ using UnityEngine;
 namespace DorfGen.EditorTools
 {
     /// <summary>
-    /// Erzeugt die wenigen UI-Grafiken des Prototyps prozedural als PNG-Assets.
+    /// Erzeugt die wenigen UI-Grafiken des Prototyps und die Platzhalter-Kacheln
+    /// des Spielfelds prozedural als PNG-Assets.
     /// So kommt das Repository ohne zugekaufte Assets aus und die Optik bleibt
     /// reproduzierbar - relevant, weil der Prototyp Anhang der Thesis ist.
     /// </summary>
@@ -18,6 +19,17 @@ namespace DorfGen.EditorTools
         public const string Backdrop = "ui_backdrop_gradient";
         public const string HexFill = "hex_fill";
         public const string HexOutline = "hex_outline";
+
+        public const string TileFolder = "Assets/Art/Tiles/Generated";
+
+        public const string TileFill = "tile_fill";
+        public const string TileOutline = "tile_outline";
+
+        /// <summary>
+        /// Kantenlaenge einer Kachel in Pixeln - zugleich Pixel pro Unit, damit
+        /// eine Kachel genau eine Gitterzelle (1 x 1 Unit) fuellt.
+        /// </summary>
+        public const int TilePixels = 128;
 
         /// <summary>Kantenglaettung: Unterabtastungen je Achse und Pixel.</summary>
         const int Samples = 4;
@@ -43,12 +55,26 @@ namespace DorfGen.EditorTools
             WriteSprite(HexFill, Hexagon(222, 256, -1f), Vector4.zero);
             WriteSprite(HexOutline, Hexagon(222, 256, 7f), Vector4.zero);
 
+            // Platzhalter-Kacheln: fuellen ihre Zelle bis auf einen Pixel Luft je
+            // Seite. Die echten Kacheln sollen nahtlos ineinander uebergehen - bei
+            // den einfarbigen Platzhaltern bleibt so gerade noch jede Zelle erkennbar.
+            EnsureFolder(TileFolder);
+
+            const float tileRadius = 2f;
+            const float tileGap = 1f;
+            const float tileStroke = 2f;
+
+            WriteSprite(TileFill, RoundedRect(TilePixels, TilePixels, tileRadius, -1f, tileGap),
+                Vector4.zero, TilePixels, TileFolder);
+            WriteSprite(TileOutline, RoundedRect(TilePixels, TilePixels, tileRadius, tileStroke, tileGap),
+                Vector4.zero, TilePixels, TileFolder);
+
             AssetDatabase.SaveAssets();
         }
 
-        public static Sprite Load(string spriteName)
+        public static Sprite Load(string spriteName, string folder = Folder)
         {
-            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{Folder}/{spriteName}.png");
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{folder}/{spriteName}.png");
             if (sprite == null)
                 Debug.LogError($"[DorfGen] Sprite '{spriteName}' konnte nicht geladen werden.");
             return sprite;
@@ -59,10 +85,11 @@ namespace DorfGen.EditorTools
         /// <summary>
         /// Abgerundetes Rechteck. <paramref name="stroke"/> kleiner 0 fuellt die
         /// Flaeche, sonst wird nur ein Rand dieser Breite gezeichnet.
+        /// <paramref name="inset"/> laesst rundum einen transparenten Rand frei.
         /// </summary>
-        static Texture2D RoundedRect(int width, int height, float radius, float stroke)
+        static Texture2D RoundedRect(int width, int height, float radius, float stroke, float inset = 0f)
         {
-            var half = new Vector2(width, height) * 0.5f;
+            var half = new Vector2(width, height) * 0.5f - Vector2.one * inset;
             var inner = half - Vector2.one * radius;
 
             return Rasterize(width, height, p =>
@@ -177,9 +204,10 @@ namespace DorfGen.EditorTools
 
         // ------------------------------------------------------------- Speichern
 
-        static void WriteSprite(string spriteName, Texture2D texture, Vector4 border)
+        static void WriteSprite(string spriteName, Texture2D texture, Vector4 border,
+            float pixelsPerUnit = 100f, string folder = Folder)
         {
-            string assetPath = $"{Folder}/{spriteName}.png";
+            string assetPath = $"{folder}/{spriteName}.png";
             string projectRoot = Path.GetDirectoryName(Application.dataPath);
             string absolutePath = Path.Combine(projectRoot, assetPath);
 
@@ -202,7 +230,7 @@ namespace DorfGen.EditorTools
             settings.spriteMode = (int)SpriteImportMode.Single;
             settings.spriteMeshType = SpriteMeshType.FullRect;
             settings.spriteBorder = border;
-            settings.spritePixelsPerUnit = 100f;
+            settings.spritePixelsPerUnit = pixelsPerUnit;
             settings.spriteGenerateFallbackPhysicsShape = false;
             settings.alphaIsTransparency = true;
             settings.mipmapEnabled = false;
