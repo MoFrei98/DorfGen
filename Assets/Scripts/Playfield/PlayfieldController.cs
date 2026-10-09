@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using DorfGen.Cards;
+using DorfGen.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -8,27 +11,29 @@ namespace DorfGen.Playfield
 {
     /// <summary>
     /// Verbindet den Spielfeld-Zustand mit der Anzeige: baut das Startfeld auf,
-    /// setzt per Mausklick Kacheln, markiert, wo als Naechstes angelegt werden
-    /// darf, und hebt die Zelle unter der Maus hervor. Die Regeln selbst stehen
-    /// in <see cref="PlayfieldState"/>.
+    /// legt per Klick Karten der im Panel gewaehlten Art an, markiert, wo als
+    /// Naechstes angelegt werden darf, und hebt die Zelle unter der Maus hervor.
+    /// Die Regeln selbst stehen in <see cref="PlayfieldState"/>.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PlayfieldController : MonoBehaviour
     {
-        [Header("Tilemaps")]
+        [Header("Spielfeld")]
         [SerializeField] Tilemap tiles;
         [SerializeField] Tilemap freeCells;
         [SerializeField] Tilemap hover;
 
-        [Header("Kacheln")]
-        [SerializeField] TileBase placedTile;
+        [Header("Karten")]
+        [SerializeField] CardGenerator cards;
+        [SerializeField] CardPanel panel;
+
+        [Header("Markierungen")]
         [SerializeField] TileBase freeCellTile;
 
-        [Header("Mouse-over")]
         [Tooltip("Liegt ueber einer gesetzten Karte, solange die Maus darauf zeigt.")]
         [SerializeField] TileBase hoverTile;
 
-        [Tooltip("Vorschau auf einem freien Feld: hier wuerde ein Klick die Karte anlegen.")]
+        [Tooltip("Vorschau auf einem freien Feld - und Platzhalter, solange eine Karte noch laedt.")]
         [SerializeField] TileBase previewTile;
 
         PlayfieldState state;
@@ -39,7 +44,8 @@ namespace DorfGen.Playfield
         void Start()
         {
             if (tiles == null || freeCells == null || hover == null ||
-                placedTile == null || freeCellTile == null || hoverTile == null || previewTile == null)
+                cards == null || panel == null ||
+                freeCellTile == null || hoverTile == null || previewTile == null)
             {
                 Debug.LogError("[DorfGen] Dem Spielfeld fehlen Referenzen. " +
                                "Bitte 'DorfGen > Szenen neu aufbauen' ausfuehren.", this);
@@ -52,23 +58,30 @@ namespace DorfGen.Playfield
             Debug.Log("[DorfGen] Spielfeld erstellt.");
         }
 
+        void OnDisable()
+        {
+            // Beim Pausieren soll keine Markierung unter der Maus stehen bleiben.
+            if (hover != null)
+                UpdateHover(null);
+        }
+
         void Update()
         {
             var mouse = Mouse.current;
-            if (mouse == null)
+            if (state == null || mouse == null)
                 return;
 
             var cell = CellUnderPointer(mouse);
             UpdateHover(cell);
 
             if (cell.HasValue && mouse.leftButton.wasPressedThisFrame && state.CanPlace(cell.Value))
-                PlaceTile(cell.Value);
+                _ = PlaceCardAsync(cell.Value, panel.SelectedType, panel.SelectedSource);
         }
 
         /// <summary>Zelle unter dem Mauszeiger, oder null, solange er ueber der UI liegt.</summary>
         Vector3Int? CellUnderPointer(Mouse mouse)
         {
-            // Ueber der UI (z. B. dem Beenden-Button) gehoert die Maus nicht dem Spielfeld.
+            // Ueber der UI (Panel, Beenden-Button) gehoert die Maus nicht dem Spielfeld.
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
                 return null;
 
@@ -126,11 +139,38 @@ namespace DorfGen.Playfield
             }
         }
 
-        void PlaceTile(Vector3Int cell)
+        async Awaitable PlaceCardAsync(Vector3Int cell, CardType type, CardSourceMode source)
         {
+            // Sofort reservieren: Waehrend die Karte laedt, ist das Feld belegt
+            // und zaehlt schon als Nachbar fuer die naechste Karte.
             state.Place(cell);
-            tiles.SetTile(cell, placedTile);
+            tiles.SetTile(cell, previewTile);
             RefreshFreeCells();
+
+            panel.ShowStatus(source == CardSourceMode.Live
+                ? $"{type}-Karte wird generiert ..."
+                : $"{type}-Karte wird geladen ...");
+
+            try
+            {
+                var tile = await cards.CreateTileAsync(type, source, destroyCancellationToken);
+                tiles.SetTile(cell, tile);
+                panel.ShowStatus(string.Empty);
+            }
+            catch (OperationCanceledException)
+            {
+                // Die Szene wird verlassen - es gibt nichts mehr anzuzeigen.
+            }
+            catch (Exception e)
+            {
+                state.Remove(cell);
+                tiles.SetTile(cell, null);
+                RefreshFreeCells();
+
+                string message = e is CardSourceException ? e.Message : "Karte konnte nicht erzeugt werden.";
+                panel.ShowStatus(message);
+                Debug.LogWarning($"[DorfGen] {message}\n{e}", this);
+            }
         }
 
         void RefreshFreeCells()

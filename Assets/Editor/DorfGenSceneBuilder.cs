@@ -1,3 +1,4 @@
+using DorfGen.Cards;
 using DorfGen.Core;
 using DorfGen.Playfield;
 using DorfGen.UI;
@@ -87,6 +88,7 @@ namespace DorfGen.EditorTools
         static void BuildEverything()
         {
             DorfGenUIArt.EnsureGenerated();
+            DorfGenPlaceholderCards.EnsureExist();
             LoadSprites();
 
             DorfGenUIArt.EnsureFolder(ScenesFolder);
@@ -269,7 +271,8 @@ namespace DorfGen.EditorTools
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            var actions = CreateSystems();
+            // Esc beendet hier nicht, sondern öffnet das Pausemenü.
+            var actions = CreateSystems(quitOnEscape: false);
             var camera = CreateCamera();
             CreateEventSystem();
             CreateGlobalLight();
@@ -283,28 +286,34 @@ namespace DorfGen.EditorTools
             background.sortingOrder = -100;
             CreateBackdrop((RectTransform)background.transform);
 
-            CreateBoard();
+            var cards = new GameObject("Kartenquelle").AddComponent<CardGenerator>();
 
             var canvas = CreateCanvas("HudCanvas");
             var root = (RectTransform)canvas.transform;
 
-            // Beenden oben rechts, auf jedem Screen erreichbar (GDD Abschnitt 4).
+            var panel = CreateCardPanel(root);
+            var controller = CreateBoard(cards, panel);
+
+            var hint = NewText("Hinweis", root,
+                "Kartenart links wählen, dann auf ein freies Feld klicken · Esc pausiert", 19f,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
+            AnchorTo(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(1000f, 28f));
+
+            CreatePauseMenu(root, actions, controller);
+
+            // Beenden oben rechts, auf jedem Screen erreichbar (GDD Abschnitt 4) -
+            // als Letztes angelegt, damit er auch über dem Pausemenü klickbar bleibt.
             var quitButton = CreateIconButton(root, "Button_Beenden", "×");
             AnchorTo(quitButton.image.rectTransform, new Vector2(1f, 1f),
                 new Vector2(-36f, -36f), new Vector2(72f, 72f));
             UnityEventTools.AddPersistentListener(quitButton.onClick, actions.QuitApplication);
 
-            var hint = NewText("Hinweis", root,
-                "Klick auf ein freies Feld legt eine Kachel an · Esc beendet die Anwendung", 19f,
-                DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
-            AnchorTo(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(1000f, 28f));
-
             EditorSceneManager.SaveScene(scene, PlayfieldPath);
         }
 
-        static void CreateBoard()
+        static PlayfieldController CreateBoard(CardGenerator cards, CardPanel panel)
         {
-            var placedTile = CreateTileAsset("tile_placeholder", tileFill, DorfGenPalette.Moss);
+            var startTile = CreateTileAsset("tile_placeholder", tileFill, DorfGenPalette.Moss);
             var freeCellTile = CreateTileAsset("tile_free_cell", tileOutline,
                 DorfGenPalette.WithAlpha(DorfGenPalette.Moss, 0.5f));
             var hoverTile = CreateTileAsset("tile_hover", tileFill, new Color(1f, 1f, 1f, 0.3f));
@@ -329,13 +338,182 @@ namespace DorfGen.EditorTools
 
             var controller = go.AddComponent<PlayfieldController>();
             Wire(controller, ("tiles", tiles), ("freeCells", freeCells), ("hover", hover),
-                ("placedTile", placedTile), ("freeCellTile", freeCellTile),
-                ("hoverTile", hoverTile), ("previewTile", previewTile));
+                ("cards", cards), ("panel", panel),
+                ("freeCellTile", freeCellTile), ("hoverTile", hoverTile), ("previewTile", previewTile));
 
             // Startaufstellung direkt in die Szene malen, damit das Spielfeld schon
             // im Editor sichtbar ist. Zur Laufzeit liest der Controller sie wieder aus.
-            tiles.SetTile(Vector3Int.zero, placedTile);
+            tiles.SetTile(Vector3Int.zero, startTile);
             controller.CreatePlayfield();
+
+            return controller;
+        }
+
+        // --------------------------------------------------------- Kartenpanel
+
+        static CardPanel CreateCardPanel(RectTransform root)
+        {
+            // Das Panel nimmt Klicks selbst an, damit sie nicht aufs Spielfeld darunter fallen.
+            var background = NewImage("Kartenpanel", root, roundedFill,
+                new Color(1f, 1f, 1f, 0.6f), Image.Type.Sliced);
+            var rect = background.rectTransform;
+            AnchorTo(rect, new Vector2(0f, 0.5f), new Vector2(40f, 0f), new Vector2(300f, 0f));
+
+            var column = rect.gameObject.AddComponent<VerticalLayoutGroup>();
+            column.padding = new RectOffset(24, 24, 24, 24);
+            column.spacing = 10f;
+            column.childAlignment = TextAnchor.UpperCenter;
+            column.childControlWidth = true;
+            column.childControlHeight = true;
+            column.childForceExpandWidth = true;
+            column.childForceExpandHeight = false;
+
+            // Höhe folgt dem Inhalt, Breite bleibt bei 300.
+            var fitter = rect.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var outline = NewImage("Rahmen", rect, roundedOutline,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Line, 0.95f), Image.Type.Sliced);
+            outline.raycastTarget = false;
+            Stretch(outline.rectTransform);
+            outline.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+
+            AddHeading(rect, "Überschrift_Kartenart", "Kartenart");
+            var types = CreateToggleGroup(rect, "Kartenarten");
+            CreateToggle(types, "Toggle_Natur", "Natur", true);
+            var haus = CreateToggle(types, "Toggle_Haus", "Haus", false);
+            var feld = CreateToggle(types, "Toggle_Feld", "Feld", false);
+
+            AddSpacer(rect, "Abstand", 8f);
+
+            AddHeading(rect, "Überschrift_Quelle", "Quelle");
+            var sources = CreateToggleGroup(rect, "Quellen");
+            CreateToggle(sources, "Toggle_Vorgeneriert", "Vorgeneriert", true);
+            var live = CreateToggle(sources, "Toggle_Live", "Live (Python)", false);
+
+            var status = NewText("Status", rect, string.Empty, 18f,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.95f), TextAlignmentOptions.TopLeft);
+            status.textWrappingMode = TextWrappingModes.Normal;
+            AddLayout(status.rectTransform, -1f, 72f);
+
+            var panel = rect.gameObject.AddComponent<CardPanel>();
+            Wire(panel, ("haus", haus), ("feld", feld), ("live", live), ("status", status));
+            return panel;
+        }
+
+        static void AddHeading(RectTransform parent, string name, string text)
+        {
+            var heading = NewText(name, parent, text, 24f, DorfGenPalette.Forest,
+                TextAlignmentOptions.Left, FontStyles.Bold);
+            AddLayout(heading.rectTransform, -1f, 32f);
+        }
+
+        static RectTransform CreateToggleGroup(RectTransform parent, string name)
+        {
+            var rect = NewRect(name, parent);
+
+            var stack = rect.gameObject.AddComponent<VerticalLayoutGroup>();
+            stack.spacing = 8f;
+            stack.childControlWidth = true;
+            stack.childControlHeight = true;
+            stack.childForceExpandWidth = true;
+            stack.childForceExpandHeight = false;
+
+            // Genau eine Option ist immer gewählt.
+            rect.gameObject.AddComponent<ToggleGroup>().allowSwitchOff = false;
+            return rect;
+        }
+
+        /// <summary>
+        /// Auswahlschalter im Stil der sekundären Buttons. Die gewählte Option
+        /// bekommt eine moosgrüne Fläche, die der Toggle selbst ein- und ausblendet.
+        /// </summary>
+        static Toggle CreateToggle(RectTransform group, string name, string label, bool isOn)
+        {
+            var background = NewImage(name, group, roundedFill, Color.white, Image.Type.Sliced);
+            AddLayout(background.rectTransform, -1f, 56f);
+
+            var toggle = background.gameObject.AddComponent<Toggle>();
+            toggle.targetGraphic = background;
+            toggle.transition = Selectable.Transition.ColorTint;
+
+            var colors = toggle.colors;
+            colors.normalColor = new Color(1f, 1f, 1f, 0.55f);
+            colors.highlightedColor = new Color(1f, 1f, 1f, 0.95f);
+            colors.pressedColor = DorfGenPalette.WithAlpha(DorfGenPalette.Line, 0.9f);
+            colors.selectedColor = new Color(1f, 1f, 1f, 0.95f);
+            colors.fadeDuration = 0.12f;
+            toggle.colors = colors;
+
+            var check = NewImage("Auswahl", background.transform, roundedFill,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Moss, 0.45f), Image.Type.Sliced);
+            check.raycastTarget = false;
+            Stretch(check.rectTransform);
+            toggle.graphic = check;
+
+            var outline = NewImage("Rahmen", background.transform, roundedOutline,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Line, 0.95f), Image.Type.Sliced);
+            outline.raycastTarget = false;
+            Stretch(outline.rectTransform);
+
+            var text = NewText("Beschriftung", background.transform, label, 26f, DorfGenPalette.Forest);
+            Stretch(text.rectTransform);
+
+            background.gameObject.AddComponent<UIButtonMotion>();
+
+            // Erst den Zustand, dann die Gruppe setzen - sonst schaltet die Gruppe
+            // beim Zuweisen die zuerst angelegte Option wieder aus.
+            toggle.isOn = isOn;
+            toggle.group = group.GetComponent<ToggleGroup>();
+            return toggle;
+        }
+
+        // ----------------------------------------------------------- Pausemenü
+
+        static void CreatePauseMenu(RectTransform root, AppActions actions, Behaviour gameplay)
+        {
+            // Abdunkelung über dem Spielfeld; fängt alle Klicks ab, solange pausiert ist.
+            var overlay = NewImage("Pause", root, null, DorfGenPalette.WithAlpha(DorfGenPalette.Forest, 0.35f));
+            Stretch(overlay.rectTransform);
+
+            var window = NewImage("Pausefenster", overlay.transform, roundedFill,
+                DorfGenPalette.WithAlpha(DorfGenPalette.Cream, 0.97f), Image.Type.Sliced);
+            var rect = window.rectTransform;
+            Center(rect, Vector2.zero);
+
+            var column = window.gameObject.AddComponent<VerticalLayoutGroup>();
+            column.padding = new RectOffset(56, 56, 44, 52);
+            column.spacing = 12f;
+            column.childAlignment = TextAnchor.MiddleCenter;
+            column.childControlWidth = true;
+            column.childControlHeight = true;
+            column.childForceExpandWidth = true;
+            column.childForceExpandHeight = false;
+
+            var fitter = window.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var title = NewText("Titel", rect, "Pause", 56f, DorfGenPalette.Forest,
+                TextAlignmentOptions.Center, FontStyles.Bold);
+            AddLayout(title.rectTransform, -1f, 72f);
+
+            AddSpacer(rect, "Abstand", 12f);
+
+            var buttons = CreateButtonStack(rect);
+            var resumeButton = CreatePrimaryButton(buttons, "Button_Weiter", "Weiter");
+            var mainMenuButton = CreateSecondaryButton(buttons, "Button_Hauptmenue", "Zum Hauptmenü");
+
+            // Liegt auf dem immer aktiven HUD, damit Esc auch bei ausgeblendetem Overlay ankommt.
+            var pauseMenu = root.gameObject.AddComponent<PauseMenu>();
+            Wire(pauseMenu, ("overlay", overlay.gameObject), ("firstSelected", resumeButton),
+                ("gameplay", gameplay));
+
+            UnityEventTools.AddPersistentListener(resumeButton.onClick, pauseMenu.Resume);
+            UnityEventTools.AddPersistentListener(mainMenuButton.onClick, actions.OpenMainMenu);
+
+            // Ausgeblendet speichern, sonst verdeckt es im Editor die ganze Szene.
+            overlay.gameObject.SetActive(false);
         }
 
         static Tilemap CreateTilemap(string name, Transform parent)
@@ -370,9 +548,11 @@ namespace DorfGen.EditorTools
 
         // ------------------------------------------------------------- Bausteine
 
-        static AppActions CreateSystems()
+        static AppActions CreateSystems(bool quitOnEscape = true)
         {
-            var go = new GameObject("Systems", typeof(AppActions), typeof(QuitOnEscape));
+            var go = new GameObject("Systems", typeof(AppActions));
+            if (quitOnEscape)
+                go.AddComponent<QuitOnEscape>();
             return go.GetComponent<AppActions>();
         }
 

@@ -49,6 +49,11 @@ namespace DorfGen.Playfield
             occupied.Add(cell);
         }
 
+        public void Remove(Vector3Int cell)
+        {
+            occupied.Remove(cell);
+        }
+
         /// <summary>Leere Zellen, die an mindestens eine Kachel grenzen.</summary>
         public IEnumerable<Vector3Int> FreeCells() =>
             occupied.SelectMany(Neighbors).Where(cell => !occupied.Contains(cell)).Distinct();

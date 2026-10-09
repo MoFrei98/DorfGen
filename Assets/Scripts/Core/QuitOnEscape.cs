@@ -4,8 +4,9 @@ using UnityEngine.InputSystem;
 namespace DorfGen.Core
 {
     /// <summary>
-    /// Escape beendet die Anwendung (GDD Abschnitt 4). Gehoert in jede Szene
-    /// genau einmal auf das Systems-Objekt.
+    /// Escape beendet die Anwendung (GDD Abschnitt 4). Gehoert genau einmal auf
+    /// das Systems-Objekt des Hauptmenues - im Spielfeld oeffnet Esc stattdessen
+    /// das Pausemenue (<see cref="UI.PauseMenu"/>).
     /// </summary>
     /// <remarks>
     /// Das Projekt laeuft auf "Input System Package (New)", deshalb wird die

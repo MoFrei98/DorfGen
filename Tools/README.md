@@ -1,0 +1,48 @@
+# Karten aus Python anzeigen
+
+Im Spielfeld wählst du links die Kartenart (Natur, Haus, Feld) und die Quelle.
+Ein Klick auf ein freies Feld holt ein Bild aus der gewählten Quelle und legt es
+als Karte ab. Jedes PNG oder JPG wird dabei genau in eine Zelle eingepasst,
+egal wie groß es ist. Quadratische Bilder füllen die Zelle vollständig.
+
+## Vorgeneriert
+
+Unity wählt zufällig ein Bild aus
+
+```
+Assets/StreamingAssets/Cards/natur/
+Assets/StreamingAssets/Cards/haus/
+Assets/StreamingAssets/Cards/feld/
+```
+
+Python legt seine Ergebnisse einfach dort ab. Neue Dateien findet Unity beim
+nächsten Klick, ohne Neustart. Die `platzhalter_*.png` kannst du löschen,
+sobald echte Karten da sind. Ein Neuaufbau der Szenen legt sie nur wieder an,
+wenn ein Ordner ganz leer ist.
+
+Einen anderen Ordner, zum Beispiel direkt den Ausgabeordner deines
+Python-Projekts, stellst du am Objekt **Kartenquelle** unter
+*Pregenerated Folder* ein: relativ zu StreamingAssets oder als absoluter Pfad.
+
+## Live
+
+Unity schickt pro Karte eine Anfrage an einen laufenden Python-Server:
+
+```
+GET http://127.0.0.1:8000/generate?type=natur
+```
+
+- **Erfolg:** Status 200 mit dem Bild (PNG oder JPG) als Antwort.
+- **Fehler:** Status ab 400 und eine kurze Fehlermeldung als Klartext. Sie erscheint im Panel.
+- **Zeitlimit:** 120 Sekunden, einstellbar am Objekt **Kartenquelle**. Dort steht auch die Adresse.
+- **Nur lokal:** Unverschlüsseltes HTTP lässt Unity nur zu `localhost` bzw. `127.0.0.1` zu.
+  Für einen Server auf einem anderen Rechner braucht es HTTPS.
+
+Zum Ausprobieren gibt es einen Beispielserver. Er liefert nach einer Sekunde
+Wartezeit ein vorgeneriertes Bild:
+
+```
+python Tools/card_server_example.py
+```
+
+Für den echten Generator ersetzt du darin nur `generate_card()`.
