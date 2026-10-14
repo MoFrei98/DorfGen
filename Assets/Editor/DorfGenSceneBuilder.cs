@@ -277,6 +277,9 @@ namespace DorfGen.EditorTools
             CreateEventSystem();
             CreateGlobalLight();
 
+            // Verschieben und Zoomen - das Spielfeld wächst über den Bildrand hinaus.
+            var cameraControl = camera.gameObject.AddComponent<PlayfieldCamera>();
+
             // Der Hintergrund braucht einen eigenen Canvas hinter der Spielwelt:
             // im Overlay-HUD läge er über dem Spielfeld und würde es verdecken.
             var background = CreateCanvas("HintergrundCanvas");
@@ -295,11 +298,11 @@ namespace DorfGen.EditorTools
             var controller = CreateBoard(cards, panel);
 
             var hint = NewText("Hinweis", root,
-                "Kartenart links wählen, dann auf ein freies Feld klicken · Esc pausiert", 19f,
-                DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
-            AnchorTo(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(1000f, 28f));
+                "Linksklick: Karte legen · Rechts oder Mitte ziehen: verschieben · Mausrad: zoomen · Esc: Pause",
+                19f, DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
+            AnchorTo(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(1200f, 28f));
 
-            CreatePauseMenu(root, actions, controller);
+            CreatePauseMenu(root, actions, controller, cameraControl);
 
             // Beenden oben rechts, auf jedem Screen erreichbar (GDD Abschnitt 4) -
             // als Letztes angelegt, damit er auch über dem Pausemenü klickbar bleibt.
@@ -470,7 +473,7 @@ namespace DorfGen.EditorTools
 
         // ----------------------------------------------------------- Pausemenü
 
-        static void CreatePauseMenu(RectTransform root, AppActions actions, Behaviour gameplay)
+        static void CreatePauseMenu(RectTransform root, AppActions actions, params Behaviour[] gameplay)
         {
             // Abdunkelung über dem Spielfeld; fängt alle Klicks ab, solange pausiert ist.
             var overlay = NewImage("Pause", root, null, DorfGenPalette.WithAlpha(DorfGenPalette.Forest, 0.35f));
@@ -506,8 +509,8 @@ namespace DorfGen.EditorTools
 
             // Liegt auf dem immer aktiven HUD, damit Esc auch bei ausgeblendetem Overlay ankommt.
             var pauseMenu = root.gameObject.AddComponent<PauseMenu>();
-            Wire(pauseMenu, ("overlay", overlay.gameObject), ("firstSelected", resumeButton),
-                ("gameplay", gameplay));
+            Wire(pauseMenu, ("overlay", overlay.gameObject), ("firstSelected", resumeButton));
+            WireArray(pauseMenu, "gameplay", gameplay);
 
             UnityEventTools.AddPersistentListener(resumeButton.onClick, pauseMenu.Resume);
             UnityEventTools.AddPersistentListener(mainMenuButton.onClick, actions.OpenMainMenu);
@@ -809,6 +812,24 @@ namespace DorfGen.EditorTools
 
                 property.objectReferenceValue = value;
             }
+
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Wie <see cref="Wire"/>, aber für ein Array-Feld.</summary>
+        static void WireArray(Object target, string field, params Object[] values)
+        {
+            var serialized = new SerializedObject(target);
+            var property = serialized.FindProperty(field);
+            if (property == null || !property.isArray)
+            {
+                Debug.LogError($"[DorfGen] Array-Feld '{field}' an {target.GetType().Name} nicht gefunden.");
+                return;
+            }
+
+            property.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+                property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
 
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }

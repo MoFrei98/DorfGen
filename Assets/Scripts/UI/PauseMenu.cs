@@ -19,8 +19,9 @@ namespace DorfGen.UI
         [SerializeField] GameObject overlay;
         [SerializeField] Selectable firstSelected;
 
-        [Tooltip("Wird waehrend der Pause deaktiviert, damit Klicks nicht auf dem Spielfeld landen.")]
-        [SerializeField] Behaviour gameplay;
+        [Tooltip("Werden waehrend der Pause deaktiviert, damit weder Klicks noch Verschieben " +
+                 "oder Zoomen auf dem Spielfeld ankommen.")]
+        [SerializeField] Behaviour[] gameplay;
 
         public bool IsPaused { get; private set; }
 
@@ -47,8 +48,11 @@ namespace DorfGen.UI
 
             if (overlay != null)
                 overlay.SetActive(paused);
-            if (gameplay != null)
-                gameplay.enabled = !paused;
+            foreach (var behaviour in gameplay)
+            {
+                if (behaviour != null)
+                    behaviour.enabled = !paused;
+            }
 
             if (paused && firstSelected != null && EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(firstSelected.gameObject);
