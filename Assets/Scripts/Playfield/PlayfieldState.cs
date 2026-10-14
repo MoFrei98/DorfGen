@@ -9,14 +9,25 @@ namespace DorfGen.Playfield
     /// darf. Kennt weder Tilemap noch Szene - die Anzeige liest nur von hier.
     /// </summary>
     /// <remarks>
-    /// Rechteckiges Gitter mit vier Nachbarn je Zelle (oben, rechts, unten, links).
-    /// Diagonal beruehrende Zellen gelten nicht als angrenzend.
+    /// Wabengitter mit Spitze oben, sechs Nachbarn je Zelle. Unity verschiebt
+    /// jede ungerade Zeile um eine halbe Zelle nach rechts - dieselbe Konvention
+    /// wie HexagonalRuleTile in den 2D Tilemap Extras. Welche Zellen schraeg
+    /// darueber und darunter liegen, haengt deshalb davon ab, ob die Zeile
+    /// gerade oder ungerade ist.
     /// </remarks>
     public sealed class PlayfieldState
     {
-        static readonly Vector3Int[] Directions =
+        // Je Zeilenart: rechts, oben rechts, oben links, links, unten links, unten rechts.
+        static readonly Vector3Int[] EvenRowOffsets =
         {
-            Vector3Int.up, Vector3Int.right, Vector3Int.down, Vector3Int.left,
+            new(1, 0, 0), new(0, 1, 0), new(-1, 1, 0),
+            new(-1, 0, 0), new(-1, -1, 0), new(0, -1, 0),
+        };
+
+        static readonly Vector3Int[] OddRowOffsets =
+        {
+            new(1, 0, 0), new(1, 1, 0), new(0, 1, 0),
+            new(-1, 0, 0), new(0, -1, 0), new(1, -1, 0),
         };
 
         readonly HashSet<Vector3Int> occupied = new();
@@ -58,7 +69,11 @@ namespace DorfGen.Playfield
         public IEnumerable<Vector3Int> FreeCells() =>
             occupied.SelectMany(Neighbors).Where(cell => !occupied.Contains(cell)).Distinct();
 
-        public static IEnumerable<Vector3Int> Neighbors(Vector3Int cell) =>
-            Directions.Select(direction => cell + direction);
+        public static IEnumerable<Vector3Int> Neighbors(Vector3Int cell)
+        {
+            // Bitweise statt "% 2": -1 % 2 ist in C# -1, -1 & 1 dagegen 1.
+            var offsets = (cell.y & 1) == 0 ? EvenRowOffsets : OddRowOffsets;
+            return offsets.Select(offset => cell + offset);
+        }
     }
 }

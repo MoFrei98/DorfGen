@@ -1,4 +1,5 @@
 using System.IO;
+using DorfGen.Playfield;
 using UnityEditor;
 using UnityEngine;
 
@@ -26,8 +27,8 @@ namespace DorfGen.EditorTools
         public const string TileOutline = "tile_outline";
 
         /// <summary>
-        /// Kantenlaenge einer Kachel in Pixeln - zugleich Pixel pro Unit, damit
-        /// eine Kachel genau eine Gitterzelle (1 x 1 Unit) fuellt.
+        /// Hoehe einer Kachel in Pixeln (Spitze zu Spitze) - zugleich Pixel pro
+        /// Unit, damit eine Kachel genau eine Wabe (1 Unit hoch) fuellt.
         /// </summary>
         public const int TilePixels = 128;
 
@@ -55,18 +56,17 @@ namespace DorfGen.EditorTools
             WriteSprite(HexFill, Hexagon(222, 256, -1f), Vector4.zero);
             WriteSprite(HexOutline, Hexagon(222, 256, 7f), Vector4.zero);
 
-            // Platzhalter-Kacheln: fuellen ihre Zelle bis auf einen Pixel Luft je
-            // Seite. Die echten Kacheln sollen nahtlos ineinander uebergehen - bei
-            // den einfarbigen Platzhaltern bleibt so gerade noch jede Zelle erkennbar.
+            // Marker-Kacheln als Waben: fuellen ihre Zelle bis auf einen Pixel Luft
+            // je Seite. Die echten Karten gehen nahtlos ineinander ueber - bei den
+            // einfarbigen Markern bleibt so gerade noch jede Zelle erkennbar.
             EnsureFolder(TileFolder);
 
-            const float tileRadius = 2f;
             const float tileGap = 1f;
-            const float tileStroke = 2f;
+            const float tileStroke = 3f;
 
-            WriteSprite(TileFill, RoundedRect(TilePixels, TilePixels, tileRadius, -1f, tileGap),
+            WriteSprite(TileFill, HexTile(TilePixels, -1f, tileGap),
                 Vector4.zero, TilePixels, TileFolder);
-            WriteSprite(TileOutline, RoundedRect(TilePixels, TilePixels, tileRadius, tileStroke, tileGap),
+            WriteSprite(TileOutline, HexTile(TilePixels, tileStroke, tileGap),
                 Vector4.zero, TilePixels, TileFolder);
 
             AssetDatabase.SaveAssets();
@@ -85,11 +85,10 @@ namespace DorfGen.EditorTools
         /// <summary>
         /// Abgerundetes Rechteck. <paramref name="stroke"/> kleiner 0 fuellt die
         /// Flaeche, sonst wird nur ein Rand dieser Breite gezeichnet.
-        /// <paramref name="inset"/> laesst rundum einen transparenten Rand frei.
         /// </summary>
-        static Texture2D RoundedRect(int width, int height, float radius, float stroke, float inset = 0f)
+        static Texture2D RoundedRect(int width, int height, float radius, float stroke)
         {
-            var half = new Vector2(width, height) * 0.5f - Vector2.one * inset;
+            var half = new Vector2(width, height) * 0.5f;
             var inner = half - Vector2.one * radius;
 
             return Rasterize(width, height, p =>
@@ -103,29 +102,21 @@ namespace DorfGen.EditorTools
         /// <summary>Sechseck mit Spitze oben, eingepasst in die Texturbreite.</summary>
         static Texture2D Hexagon(int width, int height, float stroke)
         {
-            // r ist der Innenkreisradius; die Breite des Sechsecks ist 2*r,
-            // die Hoehe 4*r/sqrt(3). Ein Pixel Luft laesst die Kantenglaettung ausklingen.
-            float r = width * 0.5f - 1f;
-            return Rasterize(width, height, p => HexagonDistance(p, r), stroke);
+            // Ein Pixel Luft je Seite laesst die Kantenglaettung ausklingen.
+            float hexHeight = (width - 2f) / HexGeometry.WidthPerHeight;
+            return Rasterize(width, height, p => HexGeometry.SignedDistance(p, hexHeight), stroke);
         }
 
         /// <summary>
-        /// Vorzeichenbehaftete Distanz zum Sechseck (negativ innen).
-        /// Die vertauschten Achsen drehen das flache Sechseck auf die Spitze.
+        /// Wabe fuers Spielfeld: <paramref name="height"/> Pixel hoch und so breit,
+        /// wie das Sechseck es verlangt. Mit Hoehe = Pixel pro Unit fuellt sie
+        /// genau eine Gitterzelle. <paramref name="inset"/> laesst rundum Luft.
         /// </summary>
-        static float HexagonDistance(Vector2 p, float r)
+        static Texture2D HexTile(int height, float stroke, float inset)
         {
-            p = new Vector2(Mathf.Abs(p.y), Mathf.Abs(p.x));
-
-            const float kx = -0.8660254f;
-            const float ky = 0.5f;
-            const float kz = 0.57735027f;
-
-            float fold = 2f * Mathf.Min(kx * p.x + ky * p.y, 0f);
-            p -= new Vector2(fold * kx, fold * ky);
-            p -= new Vector2(Mathf.Clamp(p.x, -kz * r, kz * r), r);
-
-            return p.magnitude * Mathf.Sign(p.y);
+            int width = Mathf.CeilToInt(height * HexGeometry.WidthPerHeight);
+            float hexHeight = height - 2f * inset;
+            return Rasterize(width, height, p => HexGeometry.SignedDistance(p, hexHeight), stroke);
         }
 
         static Texture2D VerticalGradient(int width, int height, Color[] stops)

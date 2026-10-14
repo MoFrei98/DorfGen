@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using DorfGen.Cards;
+using DorfGen.Playfield;
 using UnityEditor;
 using UnityEngine;
 
@@ -124,9 +125,10 @@ namespace DorfGen.EditorTools
                 _ => Feld(variant, uv),
             };
 
-            // Schmaler, etwas dunklerer Rand, damit benachbarte Platzhalter
-            // unterscheidbar bleiben. Echte Karten sollen nahtlos anschliessen.
-            float edge = Mathf.Min(Mathf.Min(uv.x, 1f - uv.x), Mathf.Min(uv.y, 1f - uv.y));
+            // Schmaler, etwas dunklerer Rand entlang der Wabe, die Unity aus dem
+            // Bild schneidet, damit benachbarte Platzhalter unterscheidbar bleiben.
+            // Echte Karten sollen nahtlos anschliessen.
+            float edge = -HexGeometry.SignedDistance(uv - new Vector2(0.5f, 0.5f), 1f);
             float shade = edge < 0.015f ? 0.88f : 1f;
 
             return new Color(color.r * shade, color.g * shade, color.b * shade, 1f);

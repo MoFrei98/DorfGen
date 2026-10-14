@@ -2,8 +2,13 @@
 
 Im Spielfeld wählst du links die Kartenart (Natur, Haus, Feld) und die Quelle.
 Ein Klick auf ein freies Feld holt ein Bild aus der gewählten Quelle und legt es
-als Karte ab. Jedes PNG oder JPG wird dabei genau in eine Zelle eingepasst,
-egal wie groß es ist. Quadratische Bilder füllen die Zelle vollständig.
+als Karte ab. Unity schneidet aus jedem PNG oder JPG die größte Wabe (Sechseck
+mit Spitze oben) aus, die hineinpasst, und setzt sie genau in eine Zelle – egal
+wie groß das Bild ist.
+
+Bei quadratischen Bildern fallen dabei die vier Ecken weg und links und rechts
+je ein Streifen von knapp 7 % der Breite. Wichtige Motive gehören deshalb in
+die Bildmitte.
 
 ## Vorgeneriert
 

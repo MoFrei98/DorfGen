@@ -320,14 +320,14 @@ namespace DorfGen.EditorTools
             var previewTile = CreateTileAsset("tile_preview", tileFill,
                 DorfGenPalette.WithAlpha(DorfGenPalette.Moss, 0.4f));
 
+            // Lückenlose Waben mit Spitze oben ("Hexagon Point Top"). Der
+            // Mittelpunkt von Zelle (0,0) liegt im Ursprung - die Startkachel
+            // sitzt damit ohne Versatz in der Bildmitte.
             var go = new GameObject("Spielfeld", typeof(Grid));
             var grid = go.GetComponent<Grid>();
-            grid.cellLayout = GridLayout.CellLayout.Rectangle;
-            grid.cellSize = new Vector3(1f, 1f, 0f);
-
-            // Zelle (0,0) läge sonst mit ihrer linken unteren Ecke im Ursprung -
-            // so sitzt die Startkachel genau in der Bildmitte.
-            go.transform.position = new Vector3(-0.5f, -0.5f, 0f);
+            grid.cellLayout = GridLayout.CellLayout.Hexagon;
+            grid.cellSwizzle = GridLayout.CellSwizzle.XYZ;
+            grid.cellSize = HexGeometry.CellSize;
 
             var freeCells = CreateTilemap("Freie_Felder", go.transform);
             var tiles = CreateTilemap("Kacheln", go.transform);
@@ -520,7 +520,12 @@ namespace DorfGen.EditorTools
         {
             var go = new GameObject(name, typeof(Tilemap), typeof(TilemapRenderer));
             go.transform.SetParent(parent, false);
-            return go.GetComponent<Tilemap>();
+
+            // Waben sind mittig verankert. Der Standard (0.5, 0.5) gilt für
+            // Rechteckzellen und würde jede Kachel um eine halbe Zelle verschieben.
+            var tilemap = go.GetComponent<Tilemap>();
+            tilemap.tileAnchor = Vector3.zero;
+            return tilemap;
         }
 
         /// <summary>
