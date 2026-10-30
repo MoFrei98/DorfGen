@@ -5,7 +5,7 @@ using UnityEngine.Networking;
 namespace DorfGen.Cards
 {
     /// <summary>
-    /// Live-Karten von einem lokalen Python-Server: <c>GET &lt;endpoint&gt;?type=natur</c>
+    /// Live-Karten von einem lokalen Python-Server: <c>GET &lt;endpoint&gt;?type=wiese</c>
     /// muss mit einem PNG oder JPG antworten. Ein lauffaehiges Beispiel liegt
     /// unter <c>Tools/card_server_example.py</c>.
     /// </summary>

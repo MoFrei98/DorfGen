@@ -8,7 +8,7 @@ namespace DorfGen.Cards
 {
     /// <summary>
     /// Vorgenerierte Karten: waehlt zufaellig ein Bild aus
-    /// <c>&lt;Ordner&gt;/&lt;kartenart&gt;/</c>, z. B. <c>Cards/natur/</c>.
+    /// <c>&lt;Ordner&gt;/&lt;kartenart&gt;/</c>, z. B. <c>Cards/wiese/</c>.
     /// Python kann seine Ergebnisse direkt dort ablegen - neue Dateien werden
     /// beim naechsten Anlegen ohne Neustart gefunden.
     /// </summary>

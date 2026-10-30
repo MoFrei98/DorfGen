@@ -1,6 +1,8 @@
 # Karten aus Python anzeigen
 
-Im Spielfeld wählst du links die Kartenart (Natur, Haus, Feld) und die Quelle.
+Im Spielfeld wählst du links die Kartenart (Wiese, Wald, Feld) und die Quelle.
+Die Kartenarten entsprechen den Klassen der Modelle laut Forschungsdesign
+(Stand 28.10.2026). Haus ist dort vorerst gestrichen.
 Ein Klick auf ein freies Feld holt ein Bild aus der gewählten Quelle und legt es
 als Karte ab. Unity schneidet aus jedem PNG oder JPG die größte Wabe (Sechseck
 mit Spitze oben) aus, die hineinpasst, und setzt sie genau in eine Zelle – egal
@@ -15,8 +17,8 @@ die Bildmitte.
 Unity wählt zufällig ein Bild aus
 
 ```
-Assets/StreamingAssets/Cards/natur/
-Assets/StreamingAssets/Cards/haus/
+Assets/StreamingAssets/Cards/wiese/
+Assets/StreamingAssets/Cards/wald/
 Assets/StreamingAssets/Cards/feld/
 ```
 
@@ -34,7 +36,7 @@ Python-Projekts, stellst du am Objekt **Kartenquelle** unter
 Unity schickt pro Karte eine Anfrage an einen laufenden Python-Server:
 
 ```
-GET http://127.0.0.1:8000/generate?type=natur
+GET http://127.0.0.1:8000/generate?type=wiese
 ```
 
 - **Erfolg:** Status 200 mit dem Bild (PNG oder JPG) als Antwort.

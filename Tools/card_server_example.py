@@ -1,6 +1,6 @@
 """Beispiel-Server fuer den Live-Modus von DorfGen.
 
-Unity fragt pro Karte  GET http://127.0.0.1:8000/generate?type=<natur|haus|feld>
+Unity fragt pro Karte  GET http://127.0.0.1:8000/generate?type=<wiese|wald|feld>
 und erwartet als Antwort ein PNG oder JPG. Dieser Server liefert zum Testen
 zufaellig eines der vorgenerierten Bilder - den echten Generator haengst du in
 generate_card() ein, der Rest kann so bleiben.
@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-CARD_TYPES = ("natur", "haus", "feld")
+CARD_TYPES = ("wiese", "wald", "feld")
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 DEFAULT_CARDS_DIR = Path(__file__).resolve().parent.parent / "Assets" / "StreamingAssets" / "Cards"
 
@@ -90,7 +90,7 @@ def main():
     CardRequestHandler.delay = args.delay
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port), CardRequestHandler)
-    print(f"DorfGen-Kartenserver: http://127.0.0.1:{args.port}/generate?type=natur  (Strg+C beendet)")
+    print(f"DorfGen-Kartenserver: http://127.0.0.1:{args.port}/generate?type=wiese  (Strg+C beendet)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

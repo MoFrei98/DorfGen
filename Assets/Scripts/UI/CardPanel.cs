@@ -10,14 +10,14 @@ namespace DorfGen.UI
     /// Karte lesen. Kennt nur die Auswahl - angelegt wird im PlayfieldController.
     /// </summary>
     /// <remarks>
-    /// Natur und "Vorgeneriert" sind die Vorauswahl ihrer ToggleGroup: Ist keiner
+    /// Wiese und "Vorgeneriert" sind die Vorauswahl ihrer ToggleGroup: Ist keiner
     /// der anderen Schalter an, gilt die Vorauswahl.
     /// </remarks>
     [DisallowMultipleComponent]
     public sealed class CardPanel : MonoBehaviour
     {
         [Header("Kartenart")]
-        [SerializeField] Toggle haus;
+        [SerializeField] Toggle wald;
         [SerializeField] Toggle feld;
 
         [Header("Quelle")]
@@ -29,9 +29,9 @@ namespace DorfGen.UI
         {
             get
             {
-                if (haus != null && haus.isOn) return CardType.Haus;
+                if (wald != null && wald.isOn) return CardType.Wald;
                 if (feld != null && feld.isOn) return CardType.Feld;
-                return CardType.Natur;
+                return CardType.Wiese;
             }
         }
 

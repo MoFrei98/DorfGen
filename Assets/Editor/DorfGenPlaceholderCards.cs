@@ -24,15 +24,16 @@ namespace DorfGen.EditorTools
         static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg" };
 
         static readonly Color Grass = new Color32(0x86, 0xAD, 0x68, 0xFF);
+        static readonly Color GrassDark = new Color32(0x71, 0x9A, 0x57, 0xFF);
+        static readonly Color BlossomWhite = new Color32(0xF3, 0xEE, 0xDC, 0xFF);
+        static readonly Color BlossomYellow = new Color32(0xE8, 0xC6, 0x5A, 0xFF);
+        static readonly Color ForestFloor = new Color32(0x6B, 0x8F, 0x4E, 0xFF);
         static readonly Color Crown = new Color32(0x55, 0x7F, 0x3F, 0xFF);
         static readonly Color CrownLight = new Color32(0x6A, 0x96, 0x50, 0xFF);
-        static readonly Color Ground = new Color32(0xE3, 0xD3, 0xAE, 0xFF);
-        static readonly Color Wall = new Color32(0xF5, 0xED, 0xDC, 0xFF);
-        static readonly Color Door = new Color32(0x7A, 0x52, 0x36, 0xFF);
         static readonly Color Wheat = new Color32(0xD9, 0xB4, 0x4E, 0xFF);
         static readonly Color Furrow = new Color32(0xBF, 0x96, 0x32, 0xFF);
 
-        /// <summary>Baumkronen je Natur-Variante: Mittelpunkt und Radius in Bildkoordinaten (0..1).</summary>
+        /// <summary>Baumkronen je Wald-Variante: Mittelpunkt und Radius in Bildkoordinaten (0..1).</summary>
         static readonly (Vector2 Center, float Radius)[][] TreeLayouts =
         {
             new[] { (new Vector2(0.30f, 0.65f), 0.17f), (new Vector2(0.68f, 0.58f), 0.20f), (new Vector2(0.45f, 0.27f), 0.15f) },
@@ -120,8 +121,8 @@ namespace DorfGen.EditorTools
         {
             var color = type switch
             {
-                CardType.Natur => Natur(variant, uv),
-                CardType.Haus => Haus(variant, uv),
+                CardType.Wiese => Wiese(variant, uv),
+                CardType.Wald => Wald(variant, uv),
                 _ => Feld(variant, uv),
             };
 
@@ -134,7 +135,16 @@ namespace DorfGen.EditorTools
             return new Color(color.r * shade, color.g * shade, color.b * shade, 1f);
         }
 
-        static Color Natur(int variant, Vector2 uv)
+        static Color Wiese(int variant, Vector2 uv)
+        {
+            // Variante 1 ist schlichtes Gras, 2 und 3 bluehen zunehmend.
+            if (variant > 0 && Speckle(uv, 7, 100 + variant, 0.12f * variant, 0.16f, out bool yellow))
+                return yellow ? BlossomYellow : BlossomWhite;
+
+            return Speckle(uv, 9, variant, 0.55f, 0.22f, out _) ? GrassDark : Grass;
+        }
+
+        static Color Wald(int variant, Vector2 uv)
         {
             foreach (var (center, radius) in TreeLayouts[variant % TreeLayouts.Length])
             {
@@ -146,34 +156,7 @@ namespace DorfGen.EditorTools
                 return Vector2.Distance(uv, highlight) < radius * 0.45f ? CrownLight : Crown;
             }
 
-            return Grass;
-        }
-
-        static Color Haus(int variant, Vector2 uv)
-        {
-            // Je Variante etwas nach links bzw. rechts versetzt.
-            float centerX = 0.5f + (variant - 1) * 0.12f;
-
-            const float wallHalf = 0.22f;
-            const float wallBottom = 0.2f;
-            const float wallTop = 0.52f;
-            const float roofHalf = 0.28f;
-            const float roofTop = 0.8f;
-
-            if (uv.y >= wallTop && uv.y <= roofTop)
-            {
-                float half = roofHalf * (roofTop - uv.y) / (roofTop - wallTop);
-                if (Mathf.Abs(uv.x - centerX) <= half)
-                    return DorfGenPalette.Terracotta;
-            }
-
-            if (Mathf.Abs(uv.x - centerX) <= wallHalf && uv.y >= wallBottom && uv.y < wallTop)
-            {
-                bool isDoor = Mathf.Abs(uv.x - centerX) < 0.06f && uv.y < wallBottom + 0.17f;
-                return isDoor ? Door : Wall;
-            }
-
-            return Ground;
+            return ForestFloor;
         }
 
         static Color Feld(int variant, Vector2 uv)
@@ -184,6 +167,36 @@ namespace DorfGen.EditorTools
             float rows = 7f + variant * 2f;
 
             return Mathf.Repeat(along * rows, 1f) < 0.3f ? Furrow : Wheat;
+        }
+
+        /// <summary>
+        /// Verstreute runde Flecken: Das Bild wird in <paramref name="cells"/> mal
+        /// <paramref name="cells"/> Felder geteilt, jedes traegt mit Wahrscheinlichkeit
+        /// <paramref name="chance"/> einen zufaellig versetzten Fleck. Reproduzierbar ueber den Seed.
+        /// </summary>
+        static bool Speckle(Vector2 uv, int cells, int seed, float chance, float radius, out bool alternate)
+        {
+            int cx = Mathf.FloorToInt(uv.x * cells);
+            int cy = Mathf.FloorToInt(uv.y * cells);
+            alternate = Hash(cx, cy, seed + 2) > 0.5f;
+
+            if (Hash(cx, cy, seed) > chance)
+                return false;
+
+            var local = new Vector2(uv.x * cells - cx, uv.y * cells - cy);
+            var center = new Vector2(0.25f + 0.5f * Hash(cx, cy, seed + 1), 0.25f + 0.5f * Hash(cy, cx, seed + 1));
+            return Vector2.Distance(local, center) < radius;
+        }
+
+        /// <summary>Ganzzahl-Hash auf 0..1, damit die Platzhalter bei jedem Neuaufbau gleich aussehen.</summary>
+        static float Hash(int x, int y, int seed)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + seed * 1442695041);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return (h ^ (h >> 16)) / (float)uint.MaxValue;
+            }
         }
     }
 }

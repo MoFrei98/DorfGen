@@ -20,7 +20,7 @@ namespace DorfGen.Cards
         static readonly ushort[] HexTriangles = { 0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5 };
 
         [Header("Vorgeneriert")]
-        [Tooltip("Ordner mit je einem Unterordner pro Kartenart (natur, haus, feld). " +
+        [Tooltip("Ordner mit je einem Unterordner pro Kartenart (wiese, wald, feld). " +
                  "Relativ zu StreamingAssets oder als absoluter Pfad.")]
         [SerializeField] string pregeneratedFolder = "Cards";
 

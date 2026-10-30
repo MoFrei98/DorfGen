@@ -383,8 +383,8 @@ namespace DorfGen.EditorTools
 
             AddHeading(rect, "Überschrift_Kartenart", "Kartenart");
             var types = CreateToggleGroup(rect, "Kartenarten");
-            CreateToggle(types, "Toggle_Natur", "Natur", true);
-            var haus = CreateToggle(types, "Toggle_Haus", "Haus", false);
+            CreateToggle(types, "Toggle_Wiese", "Wiese", true);
+            var wald = CreateToggle(types, "Toggle_Wald", "Wald", false);
             var feld = CreateToggle(types, "Toggle_Feld", "Feld", false);
 
             AddSpacer(rect, "Abstand", 8f);
@@ -400,7 +400,7 @@ namespace DorfGen.EditorTools
             AddLayout(status.rectTransform, -1f, 72f);
 
             var panel = rect.gameObject.AddComponent<CardPanel>();
-            Wire(panel, ("haus", haus), ("feld", feld), ("live", live), ("status", status));
+            Wire(panel, ("wald", wald), ("feld", feld), ("live", live), ("status", status));
             return panel;
         }
 
