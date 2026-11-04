@@ -13,8 +13,9 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 1. **Hauptmenü:** „Starten“ öffnet das Spielfeld, „Beenden“ schließt die Anwendung.
 2. **Spielfeld:** Die Karten liegen als Sechsecke mit Spitze oben ohne Fugen aneinander. In der
    Mitte liegt eine Startkarte.
-3. **Karte legen:** Links im Panel wählst du die Kartenart und die Quelle. Ein Klick auf ein freies
-   Feld legt dort eine Karte dieser Art ab. Neue Karten müssen an eine vorhandene grenzen, jede Wabe
+3. **Karte legen:** Links im Panel wählst du die Kartenart und das Modell, LoRA-Diffusion oder
+   GAN-Baseline. So lassen sich beide Ansätze direkt nebeneinander legen. Ein Klick auf ein freies
+   Feld legt dort eine Karte dieser Art aus dem gewählten Modell ab. Neue Karten müssen an eine vorhandene grenzen, jede Wabe
    hat sechs Nachbarn. Freie Felder sind als Umriss markiert.
 4. **Laden:** Solange eine Karte lädt, steht ein Platzhalter im Feld. Schlägt das Laden fehl, wird
    das Feld wieder frei und der Grund steht im Panel.
@@ -33,29 +34,40 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 
 ## Kartenarten
 
-| Kartenart | Kennung | Ordner |
-|---|---|---|
-| Wiese | `wiese` | `Assets/StreamingAssets/Cards/wiese/` |
-| Wald | `wald` | `Assets/StreamingAssets/Cards/wald/` |
-| Feld | `feld` | `Assets/StreamingAssets/Cards/feld/` |
+| Kartenart | Kennung |
+|---|---|
+| Wiese | `wiese` |
+| Wald | `wald` |
+| Feld | `feld` |
 
 Die Kartenarten entsprechen den Klassen der Modelle laut Forschungsdesign (Stand 28.10.2026).
 Haus ist dort vorerst gestrichen, Dorf ist nicht Teil der Auswahl. Die Kennungen sind dieselben wie
 in SpriteGenLM (`configs/game.yaml`).
 
-## Kartenquellen
+## Modelle und Kartenquellen
 
-| Quelle | Woher kommt das Bild? |
-|---|---|
-| **Vorgeneriert** | zufällig aus dem Ordner der Kartenart. SpriteGenLM legt Karten mit `export-cards` dort ab. |
-| **Live (Python)** | `GET http://127.0.0.1:8000/generate?type=<kennung>` an einen lokalen Server, z. B. `card-server` aus SpriteGenLM |
+Im Panel wählst du das Modell. Woher es seine Karten bekommt, legt die Einstellung **Source** am
+Objekt **Kartenquelle** in der Szene `Playfield` fest. Standard ist „Vorgeneriert“, das läuft auch
+ohne Server.
+
+| Modell | Vorgeneriert: Ordner | Live: Server |
+|---|---|---|
+| LoRA-Diffusion (`lora`) | `Assets/StreamingAssets/Cards/lora/<kennung>/` | `http://127.0.0.1:8000/generate` |
+| GAN-Baseline (`gan`) | `Assets/StreamingAssets/Cards/gan/<kennung>/` | `http://127.0.0.1:8001/generate` |
+
+- **Vorgeneriert:** ein zufälliges Bild aus dem Ordner von Modell und Kartenart. SpriteGenLM legt
+  die Karten mit `export-cards` ab, je Modell in seinen Ordner, z. B.
+  `export-cards --run lora-001 --out <Spiel>/Assets/StreamingAssets/Cards/lora`.
+- **Live:** `GET <server>?type=<kennung>` an einen lokalen Server je Modell, z. B.
+  `card-server --run lora-001` (Port 8000) und `card-server --run gan-001 --port 8001`.
 
 Aus jedem PNG oder JPG schneidet das Spiel die größte Wabe, die hineinpasst, und setzt sie genau in
 eine Zelle, unabhängig von der Bildgröße. Neue Dateien im Ordner findet das Spiel beim nächsten Klick,
-ohne Neustart. Ordner, Server-Adresse und Zeitlimit stellst du am Objekt **Kartenquelle** in der
-Szene `Playfield` ein.
+ohne Neustart. Ordner, Server-Adressen und Zeitlimit stellst du ebenfalls am Objekt **Kartenquelle**
+ein.
 
-Solange keine echten Karten da sind, liegen in den Ordnern Platzhalter (`platzhalter_*.png`).
+Solange keine echten Karten da sind, liegen in den Ordnern Platzhalter (`platzhalter_*.png`). Ein
+Abzeichen oben in der Wabe zeigt das Modell: blau für LoRA, terrakotta für GAN.
 Schnittstelle, Ordnerstruktur und einen Beispielserver ohne Abhängigkeiten beschreibt
 [Tools/README.md](Tools/README.md).
 
@@ -81,7 +93,7 @@ lassen sich im Diff nachvollziehen. Dafür gibt es in Unity das Menü **DorfGen*
 |---|---|
 | Szenen neu aufbauen (Hauptmenü + Spielfeld) | erzeugt `MainMenu` und `Playfield` neu und trägt beide in die Build Settings ein. Legt fehlende Platzhalter-Karten an. |
 | Nur UI-Grafiken neu erzeugen | erzeugt Waben, Rahmen und Hintergrund unter `Assets/Art/` neu |
-| Platzhalter-Karten neu erzeugen | überschreibt die `platzhalter_*.png` aller Kartenarten. Andere Bilder bleiben. |
+| Platzhalter-Karten neu erzeugen | überschreibt die `platzhalter_*.png` aller Modelle und Kartenarten. Andere Bilder bleiben. |
 
 Änderungen, die du per Hand an den Szenen machst, gehen beim Neuaufbau verloren. Dauerhafte
 Änderungen gehören in [DorfGenSceneBuilder.cs](Assets/Editor/DorfGenSceneBuilder.cs).
@@ -93,11 +105,11 @@ Assets/
   Scripts/
     Core/        Szenenwechsel, Beenden, Esc im Hauptmenü
     Playfield/   Spielfeld-Zustand, Wabengeometrie, Kartenlogik, Kamera
-    Cards/       Kartenarten und Kartenquellen (Ordner, HTTP), Zuschnitt auf die Wabe
+    Cards/       Kartenarten, Modelle und Kartenquellen (Ordner, HTTP), Zuschnitt auf die Wabe
     UI/          Hauptmenü, Kartenpanel, Pausemenü
   Editor/        Szenen-Builder, UI-Grafiken, Platzhalter-Karten, Farbpalette
   Scenes/        MainMenu und Playfield (aus Code erzeugt)
-  StreamingAssets/Cards/   Karten je Kartenart, vorgeneriert oder Platzhalter
+  StreamingAssets/Cards/   Karten je Modell und Kartenart, vorgeneriert oder Platzhalter
 Tools/           Doku der Python-Schnittstelle und Beispielserver
 ```
 

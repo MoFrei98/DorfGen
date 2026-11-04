@@ -19,23 +19,32 @@ namespace DorfGen.Cards
         /// <summary>Dreiecksfaecher ueber die sechs Ecken aus <see cref="HexGeometry.Corners"/>.</summary>
         static readonly ushort[] HexTriangles = { 0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5 };
 
+        [Tooltip("Woher die Karten kommen. Im Panel waehlt man nur das Modell - " +
+                 "die Quelle legt fest, wie es seine Karten liefert.")]
+        [SerializeField] CardSourceMode source = CardSourceMode.Pregenerated;
+
         [Header("Vorgeneriert")]
-        [Tooltip("Ordner mit je einem Unterordner pro Kartenart (wiese, wald, feld). " +
-                 "Relativ zu StreamingAssets oder als absoluter Pfad.")]
+        [Tooltip("Ordner mit je einem Unterordner pro Modell (lora, gan) und darin pro " +
+                 "Kartenart (wiese, wald, feld). Relativ zu StreamingAssets oder als absoluter Pfad.")]
         [SerializeField] string pregeneratedFolder = "Cards";
 
         [Header("Live")]
-        [Tooltip("Adresse des Python-Servers. Unity haengt ?type=<kartenart> an.")]
-        [SerializeField] string liveEndpoint = "http://127.0.0.1:8000/generate";
+        [Tooltip("Adresse des Python-Servers mit dem LoRA-Modell. Unity haengt ?type=<kartenart> an.")]
+        [SerializeField] string loraEndpoint = "http://127.0.0.1:8000/generate";
+
+        [Tooltip("Adresse des Python-Servers mit dem GAN. Unity haengt ?type=<kartenart> an.")]
+        [SerializeField] string ganEndpoint = "http://127.0.0.1:8001/generate";
 
         [SerializeField, Min(1)] int liveTimeoutSeconds = 120;
 
-        ICardSource pregenerated;
-        ICardSource live;
+        readonly Dictionary<CardModel, ICardSource> pregenerated = new();
+        readonly Dictionary<CardModel, ICardSource> live = new();
 
         // Zur Laufzeit erzeugte Objekte gehoeren sonst niemandem und werden
         // beim Verlassen der Szene hier wieder freigegeben.
         readonly List<Object> created = new();
+
+        public CardSourceMode Source => source;
 
         public string PregeneratedPath => Path.IsPathRooted(pregeneratedFolder)
             ? pregeneratedFolder
@@ -43,22 +52,26 @@ namespace DorfGen.Cards
 
         void Awake()
         {
-            pregenerated = new FolderCardSource(PregeneratedPath);
-            live = new HttpCardSource(liveEndpoint, liveTimeoutSeconds);
+            foreach (CardModel model in System.Enum.GetValues(typeof(CardModel)))
+            {
+                pregenerated[model] = new FolderCardSource(Path.Combine(PregeneratedPath, model.Id()));
+                live[model] = new HttpCardSource(model == CardModel.Lora ? loraEndpoint : ganEndpoint,
+                    liveTimeoutSeconds);
+            }
         }
 
         /// <exception cref="CardSourceException">Wenn die Quelle kein gueltiges Bild liefert.</exception>
-        public async Awaitable<TileBase> CreateTileAsync(CardType type, CardSourceMode mode,
+        public async Awaitable<TileBase> CreateTileAsync(CardType type, CardModel model,
             CancellationToken cancellationToken)
         {
-            var source = mode == CardSourceMode.Live ? live : pregenerated;
-            byte[] image = await source.LoadAsync(type, cancellationToken);
+            var sources = source == CardSourceMode.Live ? live : pregenerated;
+            byte[] image = await sources[model].LoadAsync(type, cancellationToken);
 
             // Wurde die Szene waehrend des Ladens verlassen, keine Objekte mehr anlegen.
             cancellationToken.ThrowIfCancellationRequested();
 
             var tile = ScriptableObject.CreateInstance<Tile>();
-            tile.name = $"Karte_{type}";
+            tile.name = $"Karte_{model}_{type}";
             tile.sprite = CreateSprite(image, tile.name);
             created.Add(tile);
 

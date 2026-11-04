@@ -10,7 +10,9 @@ namespace DorfGen.EditorTools
     /// <summary>
     /// Legt einfache Platzhalter-Karten fuer den Modus "Vorgeneriert" an, damit das
     /// Spielfeld auch ohne Python-Ausgabe etwas zeigt. Sie liegen dort, wo auch die
-    /// generierten Karten hingehoeren: StreamingAssets/Cards/&lt;art&gt;/.
+    /// generierten Karten hingehoeren: StreamingAssets/Cards/&lt;modell&gt;/&lt;art&gt;/.
+    /// Ein Abzeichen oben in der Wabe zeigt das Modell - blau fuer LoRA, terrakotta
+    /// fuer GAN -, damit der Modellwechsel auch mit Platzhaltern sichtbar ist.
     /// </summary>
     public static class DorfGenPlaceholderCards
     {
@@ -32,6 +34,12 @@ namespace DorfGen.EditorTools
         static readonly Color CrownLight = new Color32(0x6A, 0x96, 0x50, 0xFF);
         static readonly Color Wheat = new Color32(0xD9, 0xB4, 0x4E, 0xFF);
         static readonly Color Furrow = new Color32(0xBF, 0x96, 0x32, 0xFF);
+        static readonly Color LoraMark = new Color32(0x5B, 0x7F, 0xA3, 0xFF);
+
+        /// <summary>Lage und Groesse des Modell-Abzeichens in Bildkoordinaten (0..1).</summary>
+        static readonly Vector2 BadgeCenter = new Vector2(0.5f, 0.8f);
+        const float BadgeHeight = 0.14f;
+        const float BadgeRim = 0.015f;
 
         /// <summary>Baumkronen je Wald-Variante: Mittelpunkt und Radius in Bildkoordinaten (0..1).</summary>
         static readonly (Vector2 Center, float Radius)[][] TreeLayouts =
@@ -49,8 +57,8 @@ namespace DorfGen.EditorTools
         }
 
         /// <summary>
-        /// Legt Platzhalter nur fuer Kartenarten an, deren Ordner noch gar keine
-        /// Bilder enthaelt. Echte Karten werden so weder ueberschrieben noch verwaessert.
+        /// Legt Platzhalter nur in Ordnern an, die noch gar keine Bilder enthalten.
+        /// Echte Karten werden so weder ueberschrieben noch verwaessert.
         /// </summary>
         public static void EnsureExist()
         {
@@ -62,9 +70,10 @@ namespace DorfGen.EditorTools
             string projectRoot = Path.GetDirectoryName(Application.dataPath);
             bool wroteAny = false;
 
+            foreach (CardModel model in System.Enum.GetValues(typeof(CardModel)))
             foreach (CardType type in System.Enum.GetValues(typeof(CardType)))
             {
-                string folder = Path.Combine(projectRoot, Folder, type.Id());
+                string folder = Path.Combine(projectRoot, Folder, model.Id(), type.Id());
                 Directory.CreateDirectory(folder);
 
                 if (!overwrite && ContainsImages(folder))
@@ -72,7 +81,7 @@ namespace DorfGen.EditorTools
 
                 for (int variant = 0; variant < VariantsPerType; variant++)
                 {
-                    var texture = Paint(type, variant);
+                    var texture = Paint(model, type, variant);
                     string file = Path.Combine(folder, $"{FilePrefix}{variant + 1:00}.png");
                     File.WriteAllBytes(file, texture.EncodeToPNG());
                     Object.DestroyImmediate(texture);
@@ -90,7 +99,7 @@ namespace DorfGen.EditorTools
 
         // ---------------------------------------------------------------- Malen
 
-        static Texture2D Paint(CardType type, int variant)
+        static Texture2D Paint(CardModel model, CardType type, int variant)
         {
             var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
             var pixels = new Color[Size * Size];
@@ -106,7 +115,7 @@ namespace DorfGen.EditorTools
                     var uv = new Vector2(
                         (x + (sx + 0.5f) / Samples) / Size,
                         (y + (sy + 0.5f) / Samples) / Size);
-                    sum += Shade(type, variant, uv);
+                    sum += Shade(model, type, variant, uv);
                 }
 
                 pixels[y * Size + x] = sum / (Samples * Samples);
@@ -117,8 +126,17 @@ namespace DorfGen.EditorTools
             return texture;
         }
 
-        static Color Shade(CardType type, int variant, Vector2 uv)
+        static Color Shade(CardModel model, CardType type, int variant, Vector2 uv)
         {
+            // Modell-Abzeichen: kleine Wabe mit hellem Rand.
+            float badge = HexGeometry.SignedDistance(uv - BadgeCenter, BadgeHeight);
+            if (badge <= 0f)
+            {
+                if (badge > -BadgeRim)
+                    return DorfGenPalette.Cream;
+                return model == CardModel.Lora ? LoraMark : DorfGenPalette.Terracotta;
+            }
+
             var color = type switch
             {
                 CardType.Wiese => Wiese(variant, uv),

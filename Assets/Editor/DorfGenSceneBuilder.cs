@@ -389,10 +389,12 @@ namespace DorfGen.EditorTools
 
             AddSpacer(rect, "Abstand", 8f);
 
-            AddHeading(rect, "Überschrift_Quelle", "Quelle");
-            var sources = CreateToggleGroup(rect, "Quellen");
-            CreateToggle(sources, "Toggle_Vorgeneriert", "Vorgeneriert", true);
-            var live = CreateToggle(sources, "Toggle_Live", "Live (Python)", false);
+            // Die beiden Modelle der Arbeit direkt gegenüberstellen. Ob sie ihre Karten
+            // vorgeneriert oder live liefern, steht am Objekt Kartenquelle.
+            AddHeading(rect, "Überschrift_Modell", "Modell");
+            var models = CreateToggleGroup(rect, "Modelle");
+            CreateToggle(models, "Toggle_LoRA", CardModel.Lora.Label(), true);
+            var gan = CreateToggle(models, "Toggle_GAN", CardModel.Gan.Label(), false);
 
             var status = NewText("Status", rect, string.Empty, 18f,
                 DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.95f), TextAlignmentOptions.TopLeft);
@@ -400,7 +402,7 @@ namespace DorfGen.EditorTools
             AddLayout(status.rectTransform, -1f, 72f);
 
             var panel = rect.gameObject.AddComponent<CardPanel>();
-            Wire(panel, ("wald", wald), ("feld", feld), ("live", live), ("status", status));
+            Wire(panel, ("wald", wald), ("feld", feld), ("gan", gan), ("status", status));
             return panel;
         }
 

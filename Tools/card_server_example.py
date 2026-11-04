@@ -1,11 +1,13 @@
 """Beispiel-Server fuer den Live-Modus von DorfGen.
 
-Unity fragt pro Karte  GET http://127.0.0.1:8000/generate?type=<wiese|wald|feld>
-und erwartet als Antwort ein PNG oder JPG. Dieser Server liefert zum Testen
-zufaellig eines der vorgenerierten Bilder - den echten Generator haengst du in
-generate_card() ein, der Rest kann so bleiben.
+Unity fragt pro Karte  GET http://127.0.0.1:<port>/generate?type=<wiese|wald|feld>
+und erwartet als Antwort ein PNG oder JPG. Jedes Modell hat einen eigenen Server:
+LoRA auf Port 8000, GAN auf Port 8001 (Adressen am Objekt Kartenquelle im Spiel).
+Dieser Server liefert zum Testen zufaellig eines der vorgenerierten Bilder des
+Modells - den echten Generator haengst du in generate_card() ein, der Rest kann
+so bleiben.
 
-    python Tools/card_server_example.py [--port 8000] [--delay 1.0] [--cards <ordner>]
+    python Tools/card_server_example.py [--model lora|gan] [--port <port>] [--delay 1.0] [--cards <ordner>]
 
 Nur Python-Standardbibliothek, keine Installation noetig.
 """
@@ -18,6 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 CARD_TYPES = ("wiese", "wald", "feld")
+MODEL_PORTS = {"lora": 8000, "gan": 8001}  # wie die Adressen am Objekt Kartenquelle
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 DEFAULT_CARDS_DIR = Path(__file__).resolve().parent.parent / "Assets" / "StreamingAssets" / "Cards"
 
@@ -80,17 +83,20 @@ class CardRequestHandler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description="Beispiel-Server fuer den Live-Modus von DorfGen.")
-    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--model", choices=sorted(MODEL_PORTS), default="lora",
+                        help="liefert die vorgenerierten Bilder dieses Modells, Standard lora")
+    parser.add_argument("--port", type=int, help="Standard 8000 fuer lora, 8001 fuer gan")
     parser.add_argument("--delay", type=float, default=1.0, help="kuenstliche Wartezeit in Sekunden")
     parser.add_argument("--cards", type=Path, default=DEFAULT_CARDS_DIR,
-                        help="Ordner mit je einem Unterordner pro Kartenart")
+                        help="Ordner mit je einem Unterordner pro Modell und darin pro Kartenart")
     args = parser.parse_args()
+    port = args.port or MODEL_PORTS[args.model]
 
-    CardRequestHandler.cards_dir = args.cards
+    CardRequestHandler.cards_dir = args.cards / args.model
     CardRequestHandler.delay = args.delay
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), CardRequestHandler)
-    print(f"DorfGen-Kartenserver: http://127.0.0.1:{args.port}/generate?type=wiese  (Strg+C beendet)")
+    server = ThreadingHTTPServer(("127.0.0.1", port), CardRequestHandler)
+    print(f"DorfGen-Kartenserver ({args.model}): http://127.0.0.1:{port}/generate?type=wiese  (Strg+C beendet)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -6,12 +6,13 @@ using UnityEngine.UI;
 namespace DorfGen.UI
 {
     /// <summary>
-    /// Panel am linken Rand: Kartenart und Quelle waehlen, Status der letzten
+    /// Panel am linken Rand: Kartenart und Modell waehlen, Status der letzten
     /// Karte lesen. Kennt nur die Auswahl - angelegt wird im PlayfieldController.
     /// </summary>
     /// <remarks>
-    /// Wiese und "Vorgeneriert" sind die Vorauswahl ihrer ToggleGroup: Ist keiner
-    /// der anderen Schalter an, gilt die Vorauswahl.
+    /// Wiese und LoRA sind die Vorauswahl ihrer ToggleGroup: Ist keiner der
+    /// anderen Schalter an, gilt die Vorauswahl. Ob die Karten vorgeneriert oder
+    /// live kommen, ist eine Einstellung am Objekt Kartenquelle, nicht im Panel.
     /// </remarks>
     [DisallowMultipleComponent]
     public sealed class CardPanel : MonoBehaviour
@@ -20,8 +21,8 @@ namespace DorfGen.UI
         [SerializeField] Toggle wald;
         [SerializeField] Toggle feld;
 
-        [Header("Quelle")]
-        [SerializeField] Toggle live;
+        [Header("Modell")]
+        [SerializeField] Toggle gan;
 
         [SerializeField] TMP_Text status;
 
@@ -35,8 +36,7 @@ namespace DorfGen.UI
             }
         }
 
-        public CardSourceMode SelectedSource =>
-            live != null && live.isOn ? CardSourceMode.Live : CardSourceMode.Pregenerated;
+        public CardModel SelectedModel => gan != null && gan.isOn ? CardModel.Gan : CardModel.Lora;
 
         public void ShowStatus(string message)
         {

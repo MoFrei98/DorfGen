@@ -75,7 +75,7 @@ namespace DorfGen.Playfield
             UpdateHover(cell);
 
             if (cell.HasValue && mouse.leftButton.wasPressedThisFrame && state.CanPlace(cell.Value))
-                _ = PlaceCardAsync(cell.Value, panel.SelectedType, panel.SelectedSource);
+                _ = PlaceCardAsync(cell.Value, panel.SelectedType, panel.SelectedModel);
         }
 
         /// <summary>Zelle unter dem Mauszeiger, oder null, solange er ueber der UI liegt.</summary>
@@ -139,7 +139,7 @@ namespace DorfGen.Playfield
             }
         }
 
-        async Awaitable PlaceCardAsync(Vector3Int cell, CardType type, CardSourceMode source)
+        async Awaitable PlaceCardAsync(Vector3Int cell, CardType type, CardModel model)
         {
             // Sofort reservieren: Waehrend die Karte laedt, ist das Feld belegt
             // und zaehlt schon als Nachbar fuer die naechste Karte.
@@ -147,13 +147,13 @@ namespace DorfGen.Playfield
             tiles.SetTile(cell, previewTile);
             RefreshFreeCells();
 
-            panel.ShowStatus(source == CardSourceMode.Live
-                ? $"{type}-Karte wird generiert ..."
-                : $"{type}-Karte wird geladen ...");
+            panel.ShowStatus(cards.Source == CardSourceMode.Live
+                ? $"{type}-Karte wird mit {model.Label()} generiert ..."
+                : $"{type}-Karte von {model.Label()} wird geladen ...");
 
             try
             {
-                var tile = await cards.CreateTileAsync(type, source, destroyCancellationToken);
+                var tile = await cards.CreateTileAsync(type, model, destroyCancellationToken);
                 tiles.SetTile(cell, tile);
                 panel.ShowStatus(string.Empty);
             }
@@ -167,7 +167,8 @@ namespace DorfGen.Playfield
                 tiles.SetTile(cell, null);
                 RefreshFreeCells();
 
-                string message = e is CardSourceException ? e.Message : "Karte konnte nicht erzeugt werden.";
+                string reason = e is CardSourceException ? e.Message : "Karte konnte nicht erzeugt werden.";
+                string message = $"{model.Label()}: {reason}";
                 panel.ShowStatus(message);
                 Debug.LogWarning($"[DorfGen] {message}\n{e}", this);
             }
