@@ -47,6 +47,9 @@ namespace DorfGen.Playfield
 
         public bool IsOccupied(Vector3Int cell) => occupied.Contains(cell);
 
+        /// <summary>Anzahl belegter Zellen, einschliesslich Karten, die noch laden.</summary>
+        public int Count => occupied.Count;
+
         /// <summary>Die erste Kachel darf ueberall liegen, jede weitere muss an eine vorhandene grenzen.</summary>
         public bool CanPlace(Vector3Int cell) =>
             !occupied.Contains(cell) &&

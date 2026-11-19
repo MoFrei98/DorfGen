@@ -1,6 +1,6 @@
 """Beispiel-Server fuer den Live-Modus von DorfGen.
 
-Unity fragt pro Karte  GET http://127.0.0.1:<port>/generate?type=<wiese|wald|feld>
+Unity fragt pro Karte  GET http://127.0.0.1:<port>/generate?type=<wiese|wald|feld|haus>
 und erwartet als Antwort ein PNG oder JPG. Jedes Modell hat einen eigenen Server:
 LoRA auf Port 8000, GAN auf Port 8001 (Adressen am Objekt Kartenquelle im Spiel).
 Dieser Server liefert zum Testen zufaellig eines der vorgenerierten Bilder des
@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-CARD_TYPES = ("wiese", "wald", "feld")
+CARD_TYPES = ("wiese", "wald", "feld", "haus")
 MODEL_PORTS = {"lora": 8000, "gan": 8001}  # wie die Adressen am Objekt Kartenquelle
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 DEFAULT_CARDS_DIR = Path(__file__).resolve().parent.parent / "Assets" / "StreamingAssets" / "Cards"
@@ -46,10 +46,16 @@ def generate_card(card_type: str, cards_dir: Path) -> tuple[bytes, str]:
 
 class CardRequestHandler(BaseHTTPRequestHandler):
     cards_dir = DEFAULT_CARDS_DIR
+    model = "lora"
     delay = 0.0
 
     def do_GET(self):
         url = urlparse(self.path)
+        if url.path == "/":
+            # Statusseite im Format von card-server (SpriteGenLM). Unity liest daraus
+            # das Modell und lehnt Karten ab, wenn auf dem Port das falsche laeuft.
+            self._send_text(200, f"SpriteGen-Kartenserver: Lauf beispiel ({self.model}), Schritt 0")
+            return
         if url.path != "/generate":
             self._send_text(404, "Unbekannter Pfad - erwartet wird /generate?type=<kartenart>")
             return
@@ -93,6 +99,7 @@ def main():
     port = args.port or MODEL_PORTS[args.model]
 
     CardRequestHandler.cards_dir = args.cards / args.model
+    CardRequestHandler.model = args.model
     CardRequestHandler.delay = args.delay
 
     server = ThreadingHTTPServer(("127.0.0.1", port), CardRequestHandler)

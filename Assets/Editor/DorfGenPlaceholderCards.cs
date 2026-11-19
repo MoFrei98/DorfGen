@@ -34,6 +34,9 @@ namespace DorfGen.EditorTools
         static readonly Color CrownLight = new Color32(0x6A, 0x96, 0x50, 0xFF);
         static readonly Color Wheat = new Color32(0xD9, 0xB4, 0x4E, 0xFF);
         static readonly Color Furrow = new Color32(0xBF, 0x96, 0x32, 0xFF);
+        static readonly Color Ground = new Color32(0xE3, 0xD3, 0xAE, 0xFF);
+        static readonly Color Wall = new Color32(0xF5, 0xED, 0xDC, 0xFF);
+        static readonly Color Door = new Color32(0x7A, 0x52, 0x36, 0xFF);
         static readonly Color LoraMark = new Color32(0x5B, 0x7F, 0xA3, 0xFF);
 
         /// <summary>Lage und Groesse des Modell-Abzeichens in Bildkoordinaten (0..1).</summary>
@@ -141,7 +144,8 @@ namespace DorfGen.EditorTools
             {
                 CardType.Wiese => Wiese(variant, uv),
                 CardType.Wald => Wald(variant, uv),
-                _ => Feld(variant, uv),
+                CardType.Feld => Feld(variant, uv),
+                _ => Haus(variant, uv),
             };
 
             // Schmaler, etwas dunklerer Rand entlang der Wabe, die Unity aus dem
@@ -185,6 +189,34 @@ namespace DorfGen.EditorTools
             float rows = 7f + variant * 2f;
 
             return Mathf.Repeat(along * rows, 1f) < 0.3f ? Furrow : Wheat;
+        }
+
+        static Color Haus(int variant, Vector2 uv)
+        {
+            // Ein einzelnes Gebaeude (Forschungsdesign, 09.11.2026), je Variante etwas
+            // nach links bzw. rechts versetzt. Das Dach endet unter dem Modell-Abzeichen.
+            float centerX = 0.5f + (variant - 1) * 0.12f;
+
+            const float wallHalf = 0.22f;
+            const float wallBottom = 0.14f;
+            const float wallTop = 0.42f;
+            const float roofHalf = 0.28f;
+            const float roofTop = 0.66f;
+
+            if (uv.y >= wallTop && uv.y <= roofTop)
+            {
+                float half = roofHalf * (roofTop - uv.y) / (roofTop - wallTop);
+                if (Mathf.Abs(uv.x - centerX) <= half)
+                    return DorfGenPalette.Terracotta;
+            }
+
+            if (Mathf.Abs(uv.x - centerX) <= wallHalf && uv.y >= wallBottom && uv.y < wallTop)
+            {
+                bool isDoor = Mathf.Abs(uv.x - centerX) < 0.06f && uv.y < wallBottom + 0.15f;
+                return isDoor ? Door : Wall;
+            }
+
+            return Ground;
         }
 
         /// <summary>

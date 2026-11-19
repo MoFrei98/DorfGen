@@ -20,11 +20,26 @@ namespace DorfGen.EditorTools
         public const string Backdrop = "ui_backdrop_gradient";
         public const string HexFill = "hex_fill";
         public const string HexOutline = "hex_outline";
+        public const string Circle = "ui_circle";
+
+        /// <summary>
+        /// Rand des Kreises fuers 9-Slicing, knapp unter dem Radius (32 px). Gestreckt
+        /// entsteht daraus eine Pille mit halbrunden Enden.
+        /// </summary>
+        public const float CircleBorder = 31f;
 
         public const string TileFolder = "Assets/Art/Tiles/Generated";
 
         public const string TileFill = "tile_fill";
         public const string TileOutline = "tile_outline";
+        public const string SpinnerRing = "spinner_ring";
+        public const string SpinnerArc = "spinner_arc";
+
+        /// <summary>Kantenlaenge des Ladekreises in Pixeln.</summary>
+        const int SpinnerPixels = 96;
+
+        /// <summary>Pixel pro Unit des Ladekreises: 96 px ergeben gut 0,4 Units, also etwa 40 % der Wabenhoehe.</summary>
+        const float SpinnerPixelsPerUnit = 230f;
 
         /// <summary>
         /// Hoehe einer Kachel in Pixeln (Spitze zu Spitze) - zugleich Pixel pro
@@ -51,6 +66,9 @@ namespace DorfGen.EditorTools
             WriteSprite(RoundedOutline, RoundedRect(box, box, radius, stroke), border);
             WriteSprite(Backdrop, VerticalGradient(8, 512, DorfGenPalette.BackdropStops), Vector4.zero);
 
+            // Kreis: Knopf des Schiebeschalters, 9-gesliced auch seine Schiene.
+            WriteSprite(Circle, RoundedRect(box, box, box * 0.5f, -1f), Vector4.one * CircleBorder);
+
             // Spitzes Sechseck (Ecke oben) - passt zum Layout "Hexagon Point Top"
             // der Unity-Tilemap und damit zur lueckenlosen Wabenanordnung.
             WriteSprite(HexFill, Hexagon(222, 256, -1f), Vector4.zero);
@@ -68,6 +86,13 @@ namespace DorfGen.EditorTools
                 Vector4.zero, TilePixels, TileFolder);
             WriteSprite(TileOutline, HexTile(TilePixels, tileStroke, tileGap),
                 Vector4.zero, TilePixels, TileFolder);
+
+            // Ladekreis wie im GDD-Mockup: stehender Ring, darauf ein drehender Bogen.
+            const float spinnerStroke = SpinnerPixels * 0.1f;
+            WriteSprite(SpinnerRing, RingArc(SpinnerPixels, spinnerStroke, 360f),
+                Vector4.zero, SpinnerPixelsPerUnit, TileFolder);
+            WriteSprite(SpinnerArc, RingArc(SpinnerPixels, spinnerStroke, 100f),
+                Vector4.zero, SpinnerPixelsPerUnit, TileFolder);
 
             AssetDatabase.SaveAssets();
         }
@@ -117,6 +142,23 @@ namespace DorfGen.EditorTools
             int width = Mathf.CeilToInt(height * HexGeometry.WidthPerHeight);
             float hexHeight = height - 2f * inset;
             return Rasterize(width, height, p => HexGeometry.SignedDistance(p, hexHeight), stroke);
+        }
+
+        /// <summary>
+        /// Ring der Breite <paramref name="stroke"/>, auf <paramref name="degrees"/> Grad
+        /// um die obere Mitte beschnitten. 360 Grad ergeben den vollen Ring.
+        /// </summary>
+        static Texture2D RingArc(int size, float stroke, float degrees)
+        {
+            float middle = size * 0.5f - 1f - stroke * 0.5f;
+            float halfAngle = degrees * 0.5f * Mathf.Deg2Rad;
+
+            return Rasterize(size, size, p =>
+            {
+                // Abstand zum Band des Rings, ausserhalb des Bogens immer "aussen".
+                float band = Mathf.Abs(p.magnitude - middle) - stroke * 0.5f;
+                return Mathf.Abs(Mathf.Atan2(p.x, p.y)) <= halfAngle ? band : 1f;
+            }, -1f);
         }
 
         static Texture2D VerticalGradient(int width, int height, Color[] stops)

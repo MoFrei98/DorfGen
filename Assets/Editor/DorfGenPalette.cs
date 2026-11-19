@@ -27,8 +27,14 @@ namespace DorfGen.EditorTools
         /// <summary>Zurueckhaltende Linien- und Rahmenfarbe.</summary>
         public static readonly Color Line = Hex("#AEBFA2");
 
-        /// <summary>Akzent aus dem Mockup (Dachfarbe).</summary>
+        /// <summary>Akzent aus dem Mockup (Dachfarbe), auch der Bogen des Ladekreises.</summary>
         public static readonly Color Terracotta = Hex("#C87F4E");
+
+        /// <summary>Signalrot der Live-Lampe - die einzige kraeftige Farbe im UI.</summary>
+        public static readonly Color LiveRed = Hex("#D7443E");
+
+        /// <summary>Ring des Ladekreises, wie im Mockup ein helles Grau.</summary>
+        public static readonly Color SpinnerTrack = Hex("#C3C8C0");
 
         /// <summary>Hintergrundverlauf von oben nach unten: Himmel, Wiese, Pergament.</summary>
         public static readonly Color[] BackdropStops =

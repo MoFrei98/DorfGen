@@ -1,8 +1,13 @@
 # Karten aus Python anzeigen
 
-Im Spielfeld wählst du links die Kartenart (Wiese, Wald, Feld) und das Modell (LoRA-Diffusion oder
-GAN-Baseline). Die Kartenarten entsprechen den Klassen der Modelle laut Forschungsdesign
-(Stand 28.10.2026). Haus ist dort vorerst gestrichen.
+Im Spielfeld wählst du links die Kartenart (Wiese, Wald, Feld, Haus) und das Modell (LoRA-Diffusion
+oder GAN-Baseline). Die Kartenarten entsprechen den Klassen der Modelle laut Forschungsdesign
+(Entscheidung vom 09.11.2026).
+Live liefert `card-server` aus SpriteGenLM Haus seit dem 19.11.2026 (`haus` in `configs/game.yaml`),
+sofern der Lauf die Klasse kennt: ab `gan-sdxl-001` und `lora-sdxl-001`. Ältere Läufe kennen Haus nicht.
+Das liest das Spiel aus der Statusseite des Servers und schreibt im Live-Modus „nur vorgeneriert“ unter
+Haus; ein Klick legt dann eine vorgenerierte Haus-Karte. Vorgeneriert liegen für Haus Platzhalter, bis
+`export-cards` echte Karten ablegt.
 Ein Klick auf ein freies Feld holt ein Bild des gewählten Modells und legt es
 als Karte ab. Unity schneidet aus jedem PNG oder JPG die größte Wabe (Sechseck
 mit Spitze oben) aus, die hineinpasst, und setzt sie genau in eine Zelle – egal
@@ -13,8 +18,12 @@ je ein Streifen von knapp 7 % der Breite. Wichtige Motive gehören deshalb in
 die Bildmitte.
 
 Ob die Modelle ihre Karten vorgeneriert aus Ordnern oder live von einem Server
-liefern, stellst du am Objekt **Kartenquelle** in der Szene `Playfield` unter
-*Source* ein. Standard ist „Vorgeneriert“.
+liefern, wählt im Spiel der Schalter **Live-Generierung** im Kartenpanel. Beim
+Start und bei jedem Modellwechsel prüft das Spiel kurz die Statusseite des
+Servers (höchstens 2 s): Antwortet der Server des gewählten Modells, steht der
+Schalter an, sonst aus. Kartenordner, Server-Adressen und Zeitlimit stehen im
+Asset `Assets/Settings/Kartenquelle.asset`. Das Asset liegt außerhalb der Szene
+und übersteht deshalb den Neuaufbau der Szenen.
 
 ## Vorgeneriert
 
@@ -24,9 +33,11 @@ Unity wählt zufällig ein Bild aus dem Ordner von Modell und Kartenart:
 Assets/StreamingAssets/Cards/lora/wiese/
 Assets/StreamingAssets/Cards/lora/wald/
 Assets/StreamingAssets/Cards/lora/feld/
+Assets/StreamingAssets/Cards/lora/haus/
 Assets/StreamingAssets/Cards/gan/wiese/
 Assets/StreamingAssets/Cards/gan/wald/
 Assets/StreamingAssets/Cards/gan/feld/
+Assets/StreamingAssets/Cards/gan/haus/
 ```
 
 Python legt seine Ergebnisse einfach dort ab, je Modell in dessen Ordner. Mit
@@ -44,13 +55,13 @@ Abzeichen oben in der Wabe zeigt, zu welchem Modell ein Platzhalter gehört:
 blau für LoRA, terrakotta für GAN.
 
 Einen anderen Ordner, zum Beispiel direkt den Ausgabeordner deines
-Python-Projekts, stellst du am Objekt **Kartenquelle** unter
+Python-Projekts, stellst du im Asset **Kartenquelle** unter
 *Pregenerated Folder* ein: relativ zu StreamingAssets oder als absoluter Pfad.
 Darin erwartet Unity dieselben Unterordner `lora/` und `gan/`.
 
 ## Live
 
-Jedes Modell hat einen eigenen Server. Unity schickt pro Karte eine Anfrage an
+Jedes Modell hat einen eigenen Port. Unity schickt pro Karte eine Anfrage an
 den Server des gewählten Modells:
 
 ```
@@ -61,24 +72,55 @@ GET http://127.0.0.1:8001/generate?type=wiese    GAN-Baseline
 - **Erfolg:** Status 200 mit dem Bild (PNG oder JPG) als Antwort.
 - **Fehler:** Status ab 400 und eine kurze Fehlermeldung als Klartext. Sie erscheint im Panel,
   zusammen mit dem Namen des Modells.
-- **Zeitlimit:** 120 Sekunden, einstellbar am Objekt **Kartenquelle**. Dort stehen auch die Adressen.
-- **Nur lokal:** Unverschlüsseltes HTTP lässt Unity nur zu `localhost` bzw. `127.0.0.1` zu.
-  Für einen Server auf einem anderen Rechner braucht es HTTPS.
+- **Zeitlimit:** 120 Sekunden, einstellbar im Asset **Kartenquelle**. Dort stehen auch die Adressen.
+- **Nur lokal:** Unverschlüsseltes HTTP lässt das Spiel nur zu `localhost` bzw. `127.0.0.1` zu.
+  Für einen Server auf einem anderen Rechner braucht es HTTPS. „Szenen neu aufbauen“ stellt dafür
+  in den Player Settings *Allow downloads over HTTP* auf *Always allowed*, denn laut Unity-Doku
+  sperrt „Not allowed“ HTTP ohne Ausnahme, also auch zu localhost.
 
-Mit SpriteGenLM laufen dafür zwei Server nebeneinander:
+Mit SpriteGenLM läuft immer nur einer der beiden Server (Entscheidung dort vom
+04.11.2026), damit sich die Modelle nicht GPU und Grafikspeicher teilen:
 
 ```
-card-server --run lora-001
-card-server --run gan-001 --port 8001
+card-server --run lora-hex-001              LoRA auf Port 8000
+card-server --run gan-hex-001 --port 8001   GAN auf Port 8001
 ```
 
-Hält ein Server später beide Modelle, reicht es, die beiden Adressen am Objekt
+Zum Wechseln den laufenden Server mit Strg+C beenden, den anderen starten und im
+Panel dasselbe Modell wählen. Läuft für das gewählte Modell kein Server, nennt
+das Panel den Befehl, der ihn startet.
+
+### Statusseite: welches Modell läuft?
+
+Vor jeder Karte fragt das Spiel `GET /` ab. `card-server` antwortet dort mit
+einer Zeile wie
+
+```
+SpriteGen-Kartenserver: Lauf gan-hex-001 (gan), Schritt 5000
+```
+
+Steht in den Klammern ein anderes Modell als das gewählte, lehnt das Spiel die
+Karte ab. Das passiert etwa, wenn ein GAN-Server ohne `--port 8001` auf dem
+LoRA-Port gestartet wurde – sonst läge unbemerkt eine GAN-Karte unter LoRA.
+Server ohne diese Zeile (`card-server --solid`, fremde Server) werden nicht
+geprüft. Ändert sich das Format der Zeile in SpriteGenLM, muss `StatusPattern`
+in `HttpCardSource.cs` mitziehen.
+
+Darunter listet `card-server` je Kartenart eine eingerückte Zeile, etwa
+`  wiese: wiese`, ohne passende Klasse `  haus: kein Modell`. Kartenarten, die
+fehlen oder „kein Modell“ haben, kennzeichnet das Panel im Live-Modus mit „nur
+vorgeneriert“ und legt sie vorgeneriert. Das Spiel liest die Liste beim Start und
+bei jedem Modellwechsel. Server ohne diese Zeilen, etwa der Beispielserver,
+werden nicht eingeschränkt.
+
+Hält ein Server später beide Modelle, reicht es, die beiden Adressen im Asset
 **Kartenquelle** auf denselben Server zu setzen, etwa
 `http://127.0.0.1:8000/generate?model=lora` und `…?model=gan`. Unity hängt
 `type` dann mit `&` an.
 
-Zum Ausprobieren gibt es einen Beispielserver. Er liefert nach einer Sekunde
-Wartezeit ein vorgeneriertes Bild des Modells, den Port wählt er passend dazu:
+Zum Ausprobieren ohne Modell gibt es einen Beispielserver. Er liefert nach einer
+Sekunde Wartezeit ein vorgeneriertes Bild des Modells, wählt den Port passend
+dazu und hat dieselbe Statusseite wie `card-server`:
 
 ```
 python Tools/card_server_example.py --model lora

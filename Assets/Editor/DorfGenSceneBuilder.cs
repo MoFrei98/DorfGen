@@ -25,8 +25,13 @@ namespace DorfGen.EditorTools
         const string ScenesFolder = "Assets/Scenes";
         const string MainMenuPath = ScenesFolder + "/MainMenu.unity";
         const string PlayfieldPath = ScenesFolder + "/Playfield.unity";
+        const string CardSettingsPath = "Assets/Settings/Kartenquelle.asset";
 
         static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
+
+        /// <summary>Breite und Innenabstand des Kartenpanels.</summary>
+        const float PanelWidth = 360f;
+        const int PanelPadding = 28;
 
         /// <summary>Deko-Sechsecke im Hintergrund: x, y, Höhe, Deckkraft, gefüllt.</summary>
         static readonly (float X, float Y, float Height, float Alpha, bool Filled)[] DecorHexes =
@@ -52,6 +57,9 @@ namespace DorfGen.EditorTools
         static Sprite hexOutline;
         static Sprite tileFill;
         static Sprite tileOutline;
+        static Sprite circle;
+        static Sprite spinnerRing;
+        static Sprite spinnerArc;
 
         [MenuItem("DorfGen/Szenen neu aufbauen (Hauptmenü + Spielfeld)", false, 20)]
         public static void RebuildScenes()
@@ -95,6 +103,7 @@ namespace DorfGen.EditorTools
             BuildMainMenu();
             BuildPlayfield();
             RegisterBuildScenes();
+            AllowLocalHttp();
 
             EditorSceneManager.OpenScene(MainMenuPath, OpenSceneMode.Single);
 
@@ -290,6 +299,7 @@ namespace DorfGen.EditorTools
             CreateBackdrop((RectTransform)background.transform);
 
             var cards = new GameObject("Kartenquelle").AddComponent<CardGenerator>();
+            Wire(cards, ("settings", LoadOrCreateCardSettings()));
 
             var canvas = CreateCanvas("HudCanvas");
             var root = (RectTransform)canvas.transform;
@@ -297,10 +307,16 @@ namespace DorfGen.EditorTools
             var panel = CreateCardPanel(root);
             var controller = CreateBoard(cards, panel);
 
+            // "Alles zurücksetzen" räumt das Spielfeld ab und holt die Ansicht zurück.
+            var reset = panel.GetComponentInChildren<ConfirmButton>();
+            UnityEventTools.AddPersistentListener(reset.OnConfirmed, controller.ResetPlayfield);
+            UnityEventTools.AddPersistentListener(reset.OnConfirmed, cameraControl.ResetView);
+
             var hint = NewText("Hinweis", root,
-                "Linksklick: Karte legen · Rechts oder Mitte ziehen: verschieben · Mausrad: zoomen · Esc: Pause",
+                "Linksklick: Karte legen · Rechtsklick: Karte entfernen · Rechts oder Mitte ziehen: verschieben · " +
+                "Mausrad: zoomen · Esc: Pause",
                 19f, DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
-            AnchorTo(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(1200f, 28f));
+            AnchorTo(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(1400f, 28f));
 
             CreatePauseMenu(root, actions, controller, cameraControl);
 
@@ -339,10 +355,13 @@ namespace DorfGen.EditorTools
             var hover = CreateTilemap("Hover", go.transform);
             hover.GetComponent<TilemapRenderer>().sortingOrder = 1;
 
+            var spinner = CreateSpinnerTemplate(go.transform);
+
             var controller = go.AddComponent<PlayfieldController>();
             Wire(controller, ("tiles", tiles), ("freeCells", freeCells), ("hover", hover),
                 ("cards", cards), ("panel", panel),
-                ("freeCellTile", freeCellTile), ("hoverTile", hoverTile), ("previewTile", previewTile));
+                ("freeCellTile", freeCellTile), ("hoverTile", hoverTile), ("previewTile", previewTile),
+                ("spinnerTemplate", spinner));
 
             // Startaufstellung direkt in die Szene malen, damit das Spielfeld schon
             // im Editor sichtbar ist. Zur Laufzeit liest der Controller sie wieder aus.
@@ -360,18 +379,18 @@ namespace DorfGen.EditorTools
             var background = NewImage("Kartenpanel", root, roundedFill,
                 new Color(1f, 1f, 1f, 0.6f), Image.Type.Sliced);
             var rect = background.rectTransform;
-            AnchorTo(rect, new Vector2(0f, 0.5f), new Vector2(40f, 0f), new Vector2(300f, 0f));
+            AnchorTo(rect, new Vector2(0f, 0.5f), new Vector2(40f, 0f), new Vector2(PanelWidth, 0f));
 
             var column = rect.gameObject.AddComponent<VerticalLayoutGroup>();
-            column.padding = new RectOffset(24, 24, 24, 24);
-            column.spacing = 10f;
+            column.padding = new RectOffset(PanelPadding, PanelPadding, PanelPadding, PanelPadding);
+            column.spacing = 12f;
             column.childAlignment = TextAnchor.UpperCenter;
             column.childControlWidth = true;
             column.childControlHeight = true;
             column.childForceExpandWidth = true;
             column.childForceExpandHeight = false;
 
-            // Höhe folgt dem Inhalt, Breite bleibt bei 300.
+            // Höhe folgt dem Inhalt, die Breite bleibt fest.
             var fitter = rect.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
@@ -381,29 +400,199 @@ namespace DorfGen.EditorTools
             Stretch(outline.rectTransform);
             outline.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
 
-            AddHeading(rect, "Überschrift_Kartenart", "Kartenart");
-            var types = CreateToggleGroup(rect, "Kartenarten");
-            CreateToggle(types, "Toggle_Wiese", "Wiese", true);
-            var wald = CreateToggle(types, "Toggle_Wald", "Wald", false);
-            var feld = CreateToggle(types, "Toggle_Feld", "Feld", false);
-
-            AddSpacer(rect, "Abstand", 8f);
-
-            // Die beiden Modelle der Arbeit direkt gegenüberstellen. Ob sie ihre Karten
-            // vorgeneriert oder live liefern, steht am Objekt Kartenquelle.
+            // Oben das Modell - der Vergleich, um den es geht, im GDD ebenfalls oben.
+            // Darunter die Kartenart fuer den naechsten Klick und, abgesetzt, die einzige
+            // zerstoererische Aktion. Ganz unten die Quelle mit der Rueckmeldung dazu:
+            // Live-Lampe und Status gehoeren zum Schalter direkt darueber.
             AddHeading(rect, "Überschrift_Modell", "Modell");
             var models = CreateToggleGroup(rect, "Modelle");
             CreateToggle(models, "Toggle_LoRA", CardModel.Lora.Label(), true);
             var gan = CreateToggle(models, "Toggle_GAN", CardModel.Gan.Label(), false);
 
-            var status = NewText("Status", rect, string.Empty, 18f,
+            AddDivider(rect, "Trenner_Kartenart");
+
+            // Kann der laufende Server eine Art nicht, schreibt das Panel im Live-Modus
+            // "nur vorgeneriert" darunter - deshalb sind die Zellen zweizeilig hoch.
+            AddHeading(rect, "Überschrift_Kartenart", "Kartenart");
+            var types = CreateToggleGrid(rect, "Kartenarten", 2, 60f);
+            var wiese = CreateToggle(types, "Toggle_Wiese", "Wiese", true);
+            var wald = CreateToggle(types, "Toggle_Wald", "Wald", false);
+            var feld = CreateToggle(types, "Toggle_Feld", "Feld", false);
+            var haus = CreateToggle(types, "Toggle_Haus", "Haus", false);
+
+            AddDivider(rect, "Trenner_Zuruecksetzen");
+
+            // Zweistufig: Der erste Klick fragt nach, erst der zweite setzt zurueck.
+            // Verdrahtet wird in BuildPlayfield, wenn Spielfeld und Kamera stehen.
+            var reset = CreateSecondaryButton(rect, "Button_Zuruecksetzen", "Alles zurücksetzen",
+                -1f, 52f, 22f);
+            var confirm = reset.gameObject.AddComponent<ConfirmButton>();
+            Wire(confirm, ("label", reset.GetComponentInChildren<TMP_Text>()));
+
+            var confirmSettings = new SerializedObject(confirm);
+            confirmSettings.FindProperty("confirmText").stringValue = "Wirklich zurücksetzen?";
+            confirmSettings.FindProperty("confirmColor").colorValue = DorfGenPalette.Terracotta;
+            confirmSettings.ApplyModifiedPropertiesWithoutUndo();
+
+            AddDivider(rect, "Trenner_Quelle");
+
+            // Aus: vorgenerierte Karten aus dem Ordner des Modells, an: live vom Server
+            // des Modells. Stellt sich bei jedem Modellwechsel nach dem Server.
+            AddHeading(rect, "Überschrift_Quelle", "Quelle");
+            var live = CreateSwitchRow(rect, "Schalter_Live", "Live-Generierung");
+
+            // Statuszeile: links die Live-Lampe (nur bei Live sichtbar), rechts die Meldung.
+            var statusRow = NewRect("Statuszeile", rect);
+            var statusLayout = statusRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            statusLayout.childAlignment = TextAnchor.UpperLeft;
+            statusLayout.spacing = 10f;
+            statusLayout.childControlWidth = true;
+            statusLayout.childControlHeight = true;
+            statusLayout.childForceExpandWidth = false;
+            statusLayout.childForceExpandHeight = false;
+
+            var lamp = CreateLiveLamp(statusRow);
+
+            var status = NewText("Status", statusRow, string.Empty, 18f,
                 DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.95f), TextAlignmentOptions.TopLeft);
             status.textWrappingMode = TextWrappingModes.Normal;
-            AddLayout(status.rectTransform, -1f, 72f);
+
+            // Mindesthöhe statt fester Höhe: Längere Meldungen, etwa welcher Server
+            // zu starten ist, lassen das Panel wachsen, statt über den Rand zu laufen.
+            // Bevorzugte Breite 0: Sonst meldet der Text die Länge einer einzigen Zeile,
+            // und das Layout staucht die Lampe daneben zusammen.
+            var statusSize = AddLayout(status.rectTransform, -1f, -1f);
+            statusSize.preferredWidth = 0f;
+            statusSize.flexibleWidth = 1f;
+            statusSize.minHeight = 66f;
 
             var panel = rect.gameObject.AddComponent<CardPanel>();
-            Wire(panel, ("wald", wald), ("feld", feld), ("gan", gan), ("status", status));
+            Wire(panel, ("wiese", wiese), ("wald", wald), ("feld", feld), ("haus", haus), ("gan", gan),
+                ("live", live), ("liveLamp", lamp), ("status", status));
             return panel;
+        }
+
+        /// <summary>
+        /// Rote, blinkende Lampe mit "LIVE" - zeigt neben dem Status, dass Karten
+        /// gerade live vom Server kommen. Das Panel blendet sie ein und aus.
+        /// </summary>
+        static GameObject CreateLiveLamp(RectTransform parent)
+        {
+            var lamp = NewRect("Live_Lampe", parent);
+            var layout = lamp.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.spacing = 6f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            var dot = NewImage("Punkt", lamp, circle, DorfGenPalette.LiveRed);
+            dot.raycastTarget = false;
+            dot.preserveAspect = true;
+            FixedSize(dot.rectTransform, 14f, 14f);
+
+            var label = NewText("Beschriftung", lamp, "LIVE", 16f, DorfGenPalette.LiveRed,
+                TextAlignmentOptions.Left, FontStyles.Bold);
+            FixedSize(label.rectTransform, 46f, 22f);
+
+            var blink = lamp.gameObject.AddComponent<BlinkingGraphic>();
+            Wire(blink, ("target", dot));
+
+            lamp.gameObject.SetActive(false);
+            return lamp.gameObject;
+        }
+
+        /// <summary>
+        /// Zeile mit Beschriftung links und Schiebeschalter rechts. Der Schalter
+        /// ist ein Toggle, Schiene und gleitenden Knopf übernimmt UISwitch.
+        /// </summary>
+        static Toggle CreateSwitchRow(RectTransform parent, string name, string label)
+        {
+            const float trackWidth = 60f;
+            const float trackHeight = 32f;
+            const float knobSize = 24f;
+
+            var row = NewRect(name, parent);
+            AddLayout(row, -1f, 44f);
+
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.spacing = 12f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            var text = NewText("Beschriftung", row, label, 22f, DorfGenPalette.Forest, TextAlignmentOptions.Left);
+            AddLayout(text.rectTransform, -1f, 44f).flexibleWidth = 1f;
+
+            // Der Kreis gesliced ergibt eine Pille. Der Multiplikator verkleinert den
+            // Rand auf die halbe Schienenhöhe, damit die Enden genau halbrund sind.
+            var track = NewImage("Schiene", row, circle, Color.white, Image.Type.Sliced);
+            track.pixelsPerUnitMultiplier = DorfGenUIArt.CircleBorder / (trackHeight * 0.5f);
+            AddLayout(track.rectTransform, trackWidth, trackHeight);
+
+            var knob = NewImage("Knopf", track.transform, circle, DorfGenPalette.Cream);
+            knob.raycastTarget = false;
+            var knobRect = knob.rectTransform;
+            knobRect.anchorMin = knobRect.anchorMax = new Vector2(0f, 0.5f);
+            knobRect.pivot = new Vector2(0.5f, 0.5f);
+            knobRect.sizeDelta = new Vector2(knobSize, knobSize);
+
+            // Die Farbe der Schiene setzt UISwitch je nach Zustand, der Toggle
+            // dunkelt sie bei Hover und Klick nur leicht ab.
+            var toggle = track.gameObject.AddComponent<Toggle>();
+            toggle.targetGraphic = track;
+            toggle.transition = Selectable.Transition.ColorTint;
+
+            var colors = toggle.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(0.93f, 0.93f, 0.93f, 1f);
+            colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
+            colors.selectedColor = Color.white;
+            colors.fadeDuration = 0.12f;
+            toggle.colors = colors;
+            toggle.isOn = false;
+
+            var visual = track.gameObject.AddComponent<UISwitch>();
+            Wire(visual, ("track", track), ("knob", knobRect));
+
+            var serialized = new SerializedObject(visual);
+            serialized.FindProperty("offColor").colorValue = DorfGenPalette.Line;
+            serialized.FindProperty("onColor").colorValue = DorfGenPalette.Moss;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            return toggle;
+        }
+
+        /// <summary>Dünne Linie zwischen den Bereichen des Panels.</summary>
+        static void AddDivider(RectTransform parent, string name)
+        {
+            var line = NewImage(name, parent, null, DorfGenPalette.WithAlpha(DorfGenPalette.Line, 0.7f));
+            line.raycastTarget = false;
+            AddLayout(line.rectTransform, -1f, 2f);
+        }
+
+        /// <summary>
+        /// Auswahlgruppe als Raster mit <paramref name="columns"/> Spalten. Die Zellen
+        /// teilen sich die Innenbreite des Panels.
+        /// </summary>
+        static RectTransform CreateToggleGrid(RectTransform parent, string name, int columns, float cellHeight)
+        {
+            const float gap = 10f;
+            float contentWidth = PanelWidth - 2f * PanelPadding;
+
+            var rect = NewRect(name, parent);
+            var grid = rect.gameObject.AddComponent<GridLayoutGroup>();
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = columns;
+            grid.spacing = new Vector2(gap, gap);
+            grid.cellSize = new Vector2((contentWidth - gap * (columns - 1)) / columns, cellHeight);
+
+            // Genau eine Option ist immer gewählt.
+            rect.gameObject.AddComponent<ToggleGroup>().allowSwitchOff = false;
+            return rect;
         }
 
         static void AddHeading(RectTransform parent, string name, string text)
@@ -418,7 +607,7 @@ namespace DorfGen.EditorTools
             var rect = NewRect(name, parent);
 
             var stack = rect.gameObject.AddComponent<VerticalLayoutGroup>();
-            stack.spacing = 8f;
+            stack.spacing = 10f;
             stack.childControlWidth = true;
             stack.childControlHeight = true;
             stack.childForceExpandWidth = true;
@@ -519,6 +708,39 @@ namespace DorfGen.EditorTools
 
             // Ausgeblendet speichern, sonst verdeckt es im Editor die ganze Szene.
             overlay.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// Vorlage für den Ladekreis, ausgeblendet in der Szene. Der Controller
+        /// kopiert sie auf jede Wabe, deren Karte gerade entsteht.
+        /// </summary>
+        static LoadingSpinner CreateSpinnerTemplate(Transform parent)
+        {
+            var root = new GameObject("Ladekreis_Vorlage");
+            root.transform.SetParent(parent, false);
+
+            // Über Karten (0) und Hover (1), damit er auf der Wabe sichtbar bleibt.
+            var ring = CreateSpriteChild("Ring", root.transform, spinnerRing, DorfGenPalette.SpinnerTrack, 2);
+            var arc = CreateSpriteChild("Bogen", root.transform, spinnerArc, DorfGenPalette.Terracotta, 3);
+
+            var spinner = root.AddComponent<LoadingSpinner>();
+            Wire(spinner, ("arc", arc.transform));
+            WireArray(spinner, "renderers", ring, arc);
+
+            root.SetActive(false);
+            return spinner;
+        }
+
+        static SpriteRenderer CreateSpriteChild(string name, Transform parent, Sprite sprite, Color color, int order)
+        {
+            var go = new GameObject(name, typeof(SpriteRenderer));
+            go.transform.SetParent(parent, false);
+
+            var spriteRenderer = go.GetComponent<SpriteRenderer>();
+            spriteRenderer.sprite = sprite;
+            spriteRenderer.color = color;
+            spriteRenderer.sortingOrder = order;
+            return spriteRenderer;
         }
 
         static Tilemap CreateTilemap(string name, Transform parent)
@@ -644,9 +866,10 @@ namespace DorfGen.EditorTools
             return button;
         }
 
-        static Button CreateSecondaryButton(RectTransform parent, string name, string label)
+        static Button CreateSecondaryButton(RectTransform parent, string name, string label,
+            float width = 380f, float height = 84f, float fontSize = 32f)
         {
-            var button = CreateButtonShell(parent, name);
+            var button = CreateButtonShell(parent, name, width, height);
 
             var colors = button.colors;
             colors.normalColor = new Color(1f, 1f, 1f, 0.5f);
@@ -662,7 +885,7 @@ namespace DorfGen.EditorTools
             outline.raycastTarget = false;
             Stretch(outline.rectTransform);
 
-            var text = NewText("Beschriftung", button.transform, label, 32f,
+            var text = NewText("Beschriftung", button.transform, label, fontSize,
                 DorfGenPalette.Forest, TextAlignmentOptions.Center);
             Stretch(text.rectTransform);
 
@@ -672,12 +895,12 @@ namespace DorfGen.EditorTools
         /// <summary>
         /// Der Button färbt sein Image über die Color-Tint-Zustände. Deshalb bleibt
         /// die Bildfarbe weiß - so stehen die echten Farben im Inspector und nicht
-        /// als Produkt aus zwei Werten.
+        /// als Produkt aus zwei Werten. Eine Breite unter 0 überlässt sie dem Layout.
         /// </summary>
-        static Button CreateButtonShell(RectTransform parent, string name)
+        static Button CreateButtonShell(RectTransform parent, string name, float width = 380f, float height = 84f)
         {
             var image = NewImage(name, parent, roundedFill, Color.white, Image.Type.Sliced);
-            AddLayout(image.rectTransform, 380f, 84f);
+            AddLayout(image.rectTransform, width, height);
 
             var button = image.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
@@ -770,6 +993,17 @@ namespace DorfGen.EditorTools
             return element;
         }
 
+        /// <summary>
+        /// Feste Größe im Layout: Mindest- gleich Wunschgröße, damit eine Layout-Gruppe
+        /// das Element bei Platzmangel nicht zusammendrückt.
+        /// </summary>
+        static void FixedSize(RectTransform rect, float width, float height)
+        {
+            var element = AddLayout(rect, width, height);
+            element.minWidth = width;
+            element.minHeight = height;
+        }
+
         static void Stretch(RectTransform rect)
         {
             rect.anchorMin = Vector2.zero;
@@ -845,6 +1079,42 @@ namespace DorfGen.EditorTools
             hexOutline = DorfGenUIArt.Load(DorfGenUIArt.HexOutline);
             tileFill = DorfGenUIArt.Load(DorfGenUIArt.TileFill, DorfGenUIArt.TileFolder);
             tileOutline = DorfGenUIArt.Load(DorfGenUIArt.TileOutline, DorfGenUIArt.TileFolder);
+            circle = DorfGenUIArt.Load(DorfGenUIArt.Circle);
+            spinnerRing = DorfGenUIArt.Load(DorfGenUIArt.SpinnerRing, DorfGenUIArt.TileFolder);
+            spinnerArc = DorfGenUIArt.Load(DorfGenUIArt.SpinnerArc, DorfGenUIArt.TileFolder);
+        }
+
+        /// <summary>
+        /// Lädt das Einstellungs-Asset der Kartenquelle oder legt es mit
+        /// Standardwerten an. Ein vorhandenes bleibt unangetastet - dort steht
+        /// etwa, ob vorgeneriert oder live gespielt wird.
+        /// </summary>
+        static CardSourceSettings LoadOrCreateCardSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<CardSourceSettings>(CardSettingsPath);
+            if (settings != null)
+                return settings;
+
+            settings = ScriptableObject.CreateInstance<CardSourceSettings>();
+            AssetDatabase.CreateAsset(settings, CardSettingsPath);
+            AssetDatabase.SaveAssets();
+            return settings;
+        }
+
+        /// <summary>
+        /// Der Live-Modus spricht card-server per HTTP auf 127.0.0.1 an. Laut
+        /// Unity-Doku sperrt "Not allowed" HTTP ohne Ausnahme, deshalb erlauben.
+        /// Andere Rechner lässt HttpCardSource trotzdem nur über HTTPS zu.
+        /// </summary>
+        static void AllowLocalHttp()
+        {
+            if (PlayerSettings.insecureHttpOption == InsecureHttpOption.AlwaysAllowed)
+                return;
+
+            PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
+            AssetDatabase.SaveAssets();
+            Debug.Log("[DorfGen] Player Settings: 'Allow downloads over HTTP' steht jetzt auf 'Always allowed', " +
+                      "damit der Live-Modus card-server auf 127.0.0.1 erreicht.");
         }
 
         static void RegisterBuildScenes()

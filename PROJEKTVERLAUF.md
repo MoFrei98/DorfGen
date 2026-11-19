@@ -38,6 +38,8 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | 30.10.2026 | `2897577` | – | Kartenarten auf Wiese, Wald und Feld umgestellt |
 | 30.10.2026 | `232b1dc` | – | README ergänzt |
 | 04.11.2026 | `e3d9271` | – | Panel wählt das Modell (LoRA-Diffusion oder GAN-Baseline) statt der Quelle, Kartenordner und Server je Modell |
+| 04.11.2026 | noch offen | #3 | Live-Anbindung an `card-server`: Einstellungen als Asset, Modellprüfung über die Statusseite, HTTP zu localhost erlaubt, Schalter „Live-Generierung“ im Panel |
+| 19.11.2026 | noch offen | – | Karten per Rechtsklick entfernen, „Alles zurücksetzen“, Live-Schalter folgt der Erreichbarkeit des Servers, Live-Lampe, Ladekreis, Kartenart Haus, Panel neu geordnet, Kartenarten ohne Live-Modell als „nur vorgeneriert“ |
 
 ### Issues
 
@@ -45,10 +47,11 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 |---|---|---|
 | #1 | Spielfeld | geschlossen mit `48be016` |
 | #2 | Hauptmenü | geschlossen am 14.10.2026 per Kommentar, umgesetzt in `92db410` |
-| #3 | Live-Generierung: echten Python-Generator anbinden | offen |
+| #3 | Live-Generierung: echten Python-Generator anbinden | geschlossen am 04.11.2026 per Kommentar mit Messwerten; erledigt durch `card-server` aus SpriteGenLM, der optionale Punkt bleibt offen |
 | #4 | Kamera: Spielfeld verschieben und zoomen | geschlossen mit `d3cfe4c` |
 | #5 | Startkarte durch echte Karte ersetzen | offen |
 | #6 | Spielfeld: lückenloses Wabenmuster statt Rechteckraster | nachträglich angelegt, geschlossen mit `30e2fdb` |
+| #7 | Einstellungen: eigene Szene für Kartenquelle, Server und Anzeige | offen, für nach dem MVP vorgemerkt |
 
 ## Entscheidungen
 
@@ -101,10 +104,13 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 14. **Vorgeneriert:** ein zufälliges Bild aus `StreamingAssets/Cards/<modell>/<kennung>/`. Neue
     Dateien findet das Spiel beim nächsten Klick, ohne Neustart. Python kann seine Ergebnisse direkt
     dort ablegen.
-15. **Live:** `GET <server>?type=<kennung>` mit 120 Sekunden Zeitlimit, ein Server je Modell (LoRA auf
-    Port 8000, GAN auf 8001). Unity erlaubt unverschlüsseltes HTTP nur zu localhost. Der
-    Beispielserver in `Tools/` kommt ohne Abhängigkeiten aus, der echte Server ist `card-server` aus
-    SpriteGenLM.
+15. **Live:** `GET <server>?type=<kennung>` mit 120 Sekunden Zeitlimit, ein Port je Modell (LoRA auf
+    8000, GAN auf 8001). Es läuft immer nur einer der beiden Server, so hat es SpriteGenLM am
+    04.11.2026 entschieden: Die Modelle teilen sich dann nicht GPU und Grafikspeicher, und die Latenz
+    je Karte bleibt je Modell messbar. Der echte Server ist `card-server` aus SpriteGenLM, der
+    Beispielserver in `Tools/` kommt ohne Abhängigkeiten aus. Gemessen am 04.11.2026 (RTX 5070 Ti):
+    eine LoRA-Karte braucht 1,15 bis 1,45 s, eine GAN-Karte 8 bis 19 ms, der Start bis zur
+    Bereitschaft 10,1 s bzw. 4,3 s. Das Zeitlimit von 120 s reicht damit deutlich.
 16. **Jedes Bild passt unabhängig von seiner Auflösung in eine Zelle.** Die Pixel pro Unit entsprechen
     der Wabenhöhe im Bild. Damit die Pixelart scharf bleibt, liefert SpriteGenLM jede Karte per
     Nearest-Neighbor auf 512 px vergrößert. Unity verkleinert dann nur noch.
@@ -115,40 +121,90 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     rund 35 % seiner Fläche: die vier Ecken und links und rechts je knapp 7 % der Breite. Weil
     SpriteGenLM die Sprites inzwischen selbst als Waben erzeugt und bewertet (`b4355fb`), und zwar auf
     dieselbe Wabe, die das Spiel ausschneidet, geht dabei nichts verloren.
-18. **Kartenarten Wiese, Wald und Feld.** Sie entsprechen den Klassen der Modelle laut
-    Forschungsdesign (Nachtrag vom 28.10.2026). Haus entfällt vorerst, Natur ist in Wiese und Wald
-    aufgeteilt. Die Kennungen sind dieselben wie in SpriteGenLM (`configs/game.yaml`).
-19. **Im Panel wählt man das Modell, nicht die Quelle.** Der Demonstrator soll LoRA-Diffusion und
-    GAN-Baseline direkt gegenüberstellen. Ob die Karten vorgeneriert oder live kommen, ist dafür
-    Nebensache und steht deshalb als Einstellung *Source* am Objekt Kartenquelle, Standard
-    „Vorgeneriert“.
+18. **Kartenarten Wiese, Wald, Feld und Haus.** Sie entsprechen den Klassen der Modelle laut
+    Forschungsdesign. Am 28.10.2026 fiel Haus weg und Natur wurde in Wiese und Wald aufgeteilt, seit der
+    Entscheidung vom 09.11.2026 ist Haus als einzelnes Gebäude wieder dabei (seit 19.11.2026 auch im
+    Spiel und live über `card-server`, mit den Läufen `gan-sdxl-001` und `lora-sdxl-001`). Die Kennungen sind dieselben wie in SpriteGenLM (`configs/game.yaml`).
+19. **Im Panel stehen Modell und Quelle.** Der Demonstrator soll LoRA-Diffusion und GAN-Baseline
+    direkt gegenüberstellen, deshalb steht die Modellwahl obenan. Die Quelle stand zunächst nur im
+    Asset Kartenquelle und war im Spiel nicht umschaltbar. Seit dem 04.11.2026 wählt sie ein
+    Schiebeschalter „Live-Generierung“ im Panel, wie er steht, regelt Entscheidung 32. Eine eigene
+    Einstellungen-Szene ist als #7 vorgemerkt.
 20. **Kartenordner und Server je Modell.** So passt das Spiel zu SpriteGenLM, ohne dass dort etwas
-    geändert werden muss: `export-cards --out …/Cards/<modell>` und zwei `card-server` auf
-    verschiedenen Ports. Hält ein Server später beide Modelle, reichen andere Adressen, etwa
+    geändert werden muss: `export-cards --out …/Cards/<modell>` und `card-server` mit dem Port des
+    Modells. Hält ein Server später beide Modelle, reichen andere Adressen, etwa
     `…/generate?model=gan`.
 21. **Platzhalter tragen ein Modell-Abzeichen** (blau für LoRA, terrakotta für GAN). Sonst sähe man
     ohne echte Karten nicht, dass der Modellwechsel wirkt.
+22. **Einstellungen der Kartenquelle als Asset.** Kartenordner, Server-Adressen und Zeitlimit stehen in
+    `Assets/Settings/Kartenquelle.asset`, nicht in der Szene. Die Szene überschreibt der Builder bei
+    jedem Neuaufbau, dort gesetzte Werte gingen also verloren. Das Asset legt der Builder nur an, wenn
+    es fehlt. Bis zum 19.11.2026 stand darin auch der Startwert der Quelle, seitdem stellt den
+    Schalter die Erreichbarkeit des Servers (Entscheidung 32).
+23. **Vor jeder Live-Karte prüft das Spiel, welches Modell auf dem Port läuft.** Es liest die
+    Statusseite von `card-server` (`GET /`, „Lauf … (gan), Schritt …“). Passt das Modell nicht zur
+    Auswahl im Panel, wird die Karte abgelehnt. Der häufigste Fehler beim Serverwechsel ist ein
+    GAN-Server ohne `--port 8001`: Er lauscht auf dem LoRA-Port, und ohne Prüfung läge unbemerkt
+    eine GAN-Karte unter LoRA – genau der Vergleich, den der Demonstrator zeigen soll, wäre verfälscht.
+    Die Prüfung liest eine Klartextzeile. Ein eigener Antwortkopf in `card-server` wäre robuster,
+    hätte aber eine Änderung an SpriteGenLM gebraucht.
+24. **HTTP ist erlaubt, aber nur zu localhost.** Laut Unity-Doku sperrt die Player-Einstellung
+    „Allow downloads over HTTP: Not allowed“ HTTP ohne Ausnahme, also auch zu `127.0.0.1`. Der
+    Builder stellt sie deshalb auf „Always allowed“. Damit das keine Lücke öffnet, lehnt
+    `HttpCardSource` unverschlüsseltes HTTP zu anderen Rechnern selbst ab.
 
 ### Kamera und Bedienung
 
-22. **Verschieben durch Greifen.** Wer mit rechter oder mittlerer Maustaste zieht, greift den Punkt
+25. **Verschieben durch Greifen.** Wer mit rechter oder mittlerer Maustaste zieht, greift den Punkt
     unter der Maus, und das Spielfeld bleibt exakt daran kleben – unabhängig von Zoom und Bildrate.
-23. **Zoom zum Mauszeiger hin, mit Grenzen.** Der Punkt unter dem Cursor bleibt stehen. Die sichtbare
+26. **Zoom zum Mauszeiger hin, mit Grenzen.** Der Punkt unter dem Cursor bleibt stehen. Die sichtbare
     Höhe liegt zwischen etwa 5 und 32 Wabenhöhen (`orthographicSize` 2,5 bis 16), einstellbar im
     Inspector. Über dem Kartenpanel wird weder gegriffen noch gezoomt.
-24. **Die Pause schaltet Komponenten ab, statt sich auf die Spielzeit zu verlassen.** Mauseingaben
+27. **Die Pause schaltet Komponenten ab, statt sich auf die Spielzeit zu verlassen.** Mauseingaben
     hängen nicht an `Time.timeScale`, die Kamera würde sich sonst trotz Pause bewegen. Das Pausemenü
     schaltet deshalb eine Liste von Komponenten ab: Kartenlegen und Kamera.
-25. **Esc pausiert im Spielfeld und beendet nur im Hauptmenü.** Laut GDD beendet Esc überall. In einer
+28. **Esc pausiert im Spielfeld und beendet nur im Hauptmenü.** Laut GDD beendet Esc überall. In einer
     Vorführung würde ein versehentliches Esc dann die Demo beenden. Das × oben rechts beendet immer,
     auch bei geöffnetem Pausemenü.
+29. **Rechtsklick entfernt, Ziehen verschiebt.** Die rechte Maustaste verschiebt seit #4 das
+    Spielfeld. Als Klick zählt deshalb nur, was sich zwischen Drücken und Loslassen höchstens 6
+    Bildschirmpixel bewegt hat, alles darüber bleibt Verschieben. Entfernt werden darf jede Karte,
+    auch die Startkarte. Ein leeres Spielfeld verhält sich wie im GDD vorgesehen: Die erste Karte darf
+    überall liegen. Entsteht durch das Entfernen eine Insel, ist das erlaubt. Neue Karten brauchen
+    weiterhin nur einen Nachbarn.
+30. **Entfernen bricht Laden ab und gibt Speicher frei.** Lädt eine Karte noch, wird ihr Ladevorgang
+    abgebrochen, sonst setzte die fertige Karte das Feld später wieder. Textur und Sprite einer
+    entfernten Karte werden sofort freigegeben, bei 512 px rund 1,4 MB je Karte, statt erst beim
+    Verlassen der Szene.
+31. **„Alles zurücksetzen“ fragt einmal nach.** Der erste Klick zeigt „Wirklich zurücksetzen?“, erst
+    ein zweiter innerhalb von 3 s räumt ab. Danach stehen die Startaufstellung der Szene und die
+    Ansicht wie zu Beginn, die Auswahl im Panel bleibt. Ein versehentlicher Klick während der
+    Vorführung kostet so nicht das ganze Spielfeld.
+32. **Der Live-Schalter folgt der Erreichbarkeit des Servers.** Beim Start und bei jedem Modellwechsel
+    fragt das Spiel die Statusseite des Servers ab, höchstens 2 s lang. Antwortet der Server des
+    gewählten Modells, steht der Schalter an, sonst aus. Von Hand umgelegt gilt bis zum nächsten
+    Modellwechsel. Ein Server, der gerade noch sein Modell lädt, zählt als nicht erreichbar.
+33. **Live-Lampe und Ladekreis.** Steht die Quelle auf Live, blinkt neben dem Status eine rote Lampe
+    „LIVE“. Im Publikum sieht man so, dass die Karten in diesem Moment entstehen. Auf jeder Wabe,
+    deren Karte gerade lädt, dreht sich ein Ladekreis wie im GDD-Mockup: grauer Ring, terrakottafarbener
+    Bogen. Er erscheint erst nach 0,15 s, damit er bei vorgenerierten Karten nicht aufblitzt, und
+    dreht in der Pause weiter, weil der Server weiterrechnet.
+34. **Panel von oben nach unten: Modell, Kartenart, Zurücksetzen, Quelle mit Status.** Das Modell
+    steht oben, wie im GDD und weil es um diesen Vergleich geht. Die Kartenart folgt als 2×2-Raster
+    für den nächsten Klick, abgesetzt darunter die einzige zerstörerische Aktion. Ganz unten
+    stehen Quelle und Status: Live-Lampe und Meldung gehören zum Schalter direkt darüber.
+35. **Kartenarten ohne Live-Modell kommen vorgeneriert.** Die Statusseite von `card-server` listet,
+    welche Kartenarten der laufende Lauf kann. Fehlt eine oder steht dort „kein Modell“, schreibt
+    das Panel im Live-Modus „nur vorgeneriert“ darunter, und ein Klick legt eine vorgenerierte
+    Karte. Das ist kein stiller Ersatz: Die Beschriftung kündigt es vorher an, der Status nennt es
+    beim Legen. Ohne diese Angabe würde erst nach dem Klick ein Fehler erscheinen.
 
 ### Repository
 
-26. **Offizielle Unity-Vorlagen für `.gitignore` und `.gitattributes`.** Ergänzt sind nur VS Code,
+36. **Offizielle Unity-Vorlagen für `.gitignore` und `.gitattributes`.** Ergänzt sind nur VS Code,
     Visual-Studio-Berichte und die lokalen Claude-Einstellungen. Grafiken und Schriften liegen in
     Git LFS.
-27. **Planung über GitHub-Issues.** Commits schließen ihr Issue über `Closes #N` und begründen in der
+37. **Planung über GitHub-Issues.** Commits schließen ihr Issue über `Closes #N` und begründen in der
     Nachricht, warum etwas so umgesetzt ist. Das Repository ist privat.
 
 ## Abweichungen vom GDD
@@ -158,9 +214,10 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | Dropdown oben links zum Umschalten zwischen LoRA-Diffusion und GAN-Baseline | Umschalter im Panel links | gleiche Funktion, alle Auswahlen an einer Stelle. Siehe Entscheidung 19 |
 | Auch die erste Kachel wird generiert, keine feste Startkachel | grüne Platzhalter-Startkarte | offen, #5 |
 | Auswahl des Kacheltyps unten | Panel am linken Rand | Platz für Kartenart, Modell und Statusmeldungen |
-| Kacheltypen Wald, Dorf, Wasser, Wiese, Feld | Wiese, Wald, Feld | Forschungsdesign vom 28.10.2026 |
+| Kacheltypen Wald, Dorf, Wasser, Wiese, Feld | Wiese, Wald, Feld, Haus | Forschungsdesign, Entscheidung vom 09.11.2026 |
 | Platzierung ohne Regeln | neue Karten müssen an eine vorhandene grenzen, ohne Passungsprüfung | hält die Landschaft zusammenhängend |
-| Esc beendet auf jedem Screen | Esc pausiert im Spielfeld, × beendet | siehe Entscheidung 25 |
+| Ein Server startet einmal und hält beide Modelle geladen | je Modell ein Server, live läuft immer nur einer | keine Konkurrenz um GPU und Grafikspeicher, Latenz je Modell messbar (SpriteGenLM, 04.11.2026) |
+| Esc beendet auf jedem Screen | Esc pausiert im Spielfeld, × beendet | siehe Entscheidung 28 |
 
 ## Vorgehen bei Änderungen
 
@@ -182,22 +239,19 @@ Solche Commits tragen eine Zeile `Co-Authored-By`, das lässt sich über die His
 - **Nach Änderungen an gespeicherten Feldern und nach einem Pull die Szenen neu aufbauen.** Unity
   übernimmt alte Verknüpfungen nicht, wenn ein Feld umbenannt wird oder seinen Typ wechselt.
   Beispiele: `gameplay` wurde von einem Einzelwert zur Liste, `haus` wurde zu `wald`, `live` zu `gan`.
-- **Szenen nicht dauerhaft per Hand ändern.** Der nächste Aufbau überschreibt sie.
+- **Szenen nicht dauerhaft per Hand ändern.** Der nächste Aufbau überschreibt sie. Einstellungen,
+  die bleiben sollen, gehören in ein Asset wie `Kartenquelle.asset`.
+- **GAN-Server immer mit `--port 8001` starten.** Ohne lauscht er auf dem LoRA-Port. Das Spiel lehnt
+  die Karten dann ab und nennt im Panel den richtigen Befehl.
 - **Git LFS ist Pflicht.** Ohne LFS fehlen nach dem Klonen Grafiken und Schriften.
 
 ## Offene Punkte
 
-- **#3 Live-Generierung:** den echten Python-Generator anbinden.
 - **#5 Startkarte:** die grüne Platzhalter-Startkarte durch eine echte Karte des gewählten Modells
   ersetzen, wie im GDD vorgesehen.
-- **Ein Server für beide Modelle:** Laut GDD hält ein Server beide Modelle im Speicher. `card-server`
-  aus SpriteGenLM lädt bisher genau eins, für den Vergleich laufen deshalb zwei Server nebeneinander.
-  Das Spiel ist für beides vorbereitet (Entscheidung 20).
-- **Kartenordner in SpriteGenLM:** `cards_dir` in `configs/game.yaml` zeigt auf
-  `C:/Users/morri/Documents/Unity Projects/DorfGen/…`. Diesen Pfad gibt es auf dem Arbeitsrechner nicht,
-  das Spiel liegt unter `F:/Unity/Projects/DorfGen`. Außerdem fehlt dort die Modell-Ebene. Bis das
-  angepasst ist, braucht `export-cards` die Angabe `--out …/Cards/<modell>`.
 - **Kamera:** Das Spielfeld lässt sich ganz aus dem Bild schieben. Eine Begrenzung oder eine Taste
   „zurück zur Mitte“ wäre für Vorführungen hilfreich.
+- **Haus vorgeneriert:** Für Haus liegen nur Platzhalter (angelegt von „Szenen neu aufbauen“). Echte
+  Karten schreibt `export-cards` aus SpriteGenLM, live geht Haus seit dem 19.11.2026.
 - **Arbeitstitel im Hauptmenü:** Die Fußzeile nennt noch „Stilkontrollierte Generierung von
   2D-Tile-Sprites“, die README den aktuellen Titel.

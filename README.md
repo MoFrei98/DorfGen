@@ -13,20 +13,29 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 1. **Hauptmenü:** „Starten“ öffnet das Spielfeld, „Beenden“ schließt die Anwendung.
 2. **Spielfeld:** Die Karten liegen als Sechsecke mit Spitze oben ohne Fugen aneinander. In der
    Mitte liegt eine Startkarte.
-3. **Karte legen:** Links im Panel wählst du die Kartenart und das Modell, LoRA-Diffusion oder
-   GAN-Baseline. So lassen sich beide Ansätze direkt nebeneinander legen. Ein Klick auf ein freies
-   Feld legt dort eine Karte dieser Art aus dem gewählten Modell ab. Neue Karten müssen an eine vorhandene grenzen, jede Wabe
-   hat sechs Nachbarn. Freie Felder sind als Umriss markiert.
-4. **Laden:** Solange eine Karte lädt, steht ein Platzhalter im Feld. Schlägt das Laden fehl, wird
-   das Feld wieder frei und der Grund steht im Panel.
+3. **Karte legen:** Links im Panel wählst du oben das Modell, LoRA-Diffusion oder GAN-Baseline, und
+   darunter die Kartenart. So lassen sich beide Ansätze direkt nebeneinander legen. Ganz unten
+   wählt der Schalter „Live-Generierung“, ob die Karte vorgeneriert aus dem Ordner kommt oder live
+   vom Server, darunter steht der Status. Ein Klick auf ein freies Feld legt dort eine Karte dieser Art aus dem gewählten Modell
+   ab. Neue Karten müssen an eine vorhandene grenzen, jede Wabe hat sechs Nachbarn. Freie Felder
+   sind als Umriss markiert.
+4. **Entfernen und neu anfangen:** Ein Rechtsklick entfernt eine Karte, auch eine, die gerade noch
+   lädt. „Alles zurücksetzen“ im Panel stellt nach einer Rückfrage den Anfang wieder her:
+   Startkarte in der Mitte, Ansicht zentriert. Die Auswahl im Panel bleibt.
+5. **Laden:** Solange eine Karte lädt, dreht sich auf ihrer Wabe ein Ladekreis wie im GDD-Mockup.
+   Schlägt das Laden fehl, wird das Feld wieder frei und der Grund steht im Panel. Ist die
+   Live-Generierung an, blinkt neben dem Status eine rote Lampe „LIVE“.
 
 ### Steuerung
 
 | Eingabe | Wirkung |
 |---|---|
 | Linksklick auf ein freies Feld | Karte der gewählten Art legen |
-| Rechte oder mittlere Maustaste ziehen | Spielfeld verschieben |
+| Rechtsklick auf eine Karte | Karte entfernen |
+| Rechte oder mittlere Maustaste ziehen | Spielfeld verschieben. Erst ab ein paar Pixeln Bewegung, darunter zählt es als Rechtsklick |
 | Mausrad | zum Mauszeiger hin zoomen |
+| Schalter „Live-Generierung“ im Panel | aus: vorgenerierte Karten, an: live vom Server des Modells. Steht von selbst an, wenn der Server antwortet |
+| „Alles zurücksetzen“ im Panel | zweimal klicken: alle gelegten Karten entfernen, Startkarte und Ansicht wie zu Beginn |
 | Mauszeiger über einer Karte | Karte wird aufgehellt, auf freien Feldern erscheint eine Vorschau |
 | Esc im Spielfeld | Pausemenü mit „Weiter“ und „Zum Hauptmenü“, ein zweites Esc setzt fort |
 | Esc im Hauptmenü | Anwendung beenden |
@@ -39,16 +48,30 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 | Wiese | `wiese` |
 | Wald | `wald` |
 | Feld | `feld` |
+| Haus | `haus` |
 
-Die Kartenarten entsprechen den Klassen der Modelle laut Forschungsdesign (Stand 28.10.2026).
-Haus ist dort vorerst gestrichen, Dorf ist nicht Teil der Auswahl. Die Kennungen sind dieselben wie
-in SpriteGenLM (`configs/game.yaml`).
+Die Kartenarten entsprechen den Klassen der Modelle laut Forschungsdesign (Entscheidung vom
+09.11.2026). Haus ist ein einzelnes Gebäude, Dorf und Wasser sind nicht Teil der Auswahl. Die
+Kennungen sind dieselben wie in SpriteGenLM (`configs/game.yaml`).
+
+Live liefert `card-server` aus SpriteGenLM Haus seit dem 19.11.2026 (`haus` in `configs/game.yaml`),
+sofern der Lauf die Klasse kennt: ab `gan-sdxl-001` und `lora-sdxl-001`. Ältere Läufe kennen Haus nicht.
+Das liest das Spiel aus der Statusseite des Servers und schreibt im Live-Modus „nur vorgeneriert“ unter
+Haus; ein Klick legt dann eine vorgenerierte Haus-Karte. Vorgeneriert liegen für Haus Platzhalter, bis
+`export-cards` echte Karten ablegt.
 
 ## Modelle und Kartenquellen
 
-Im Panel wählst du das Modell. Woher es seine Karten bekommt, legt die Einstellung **Source** am
-Objekt **Kartenquelle** in der Szene `Playfield` fest. Standard ist „Vorgeneriert“, das läuft auch
-ohne Server.
+Im Panel wählst du das Modell und mit dem Schalter **Live-Generierung**, woher es seine Karten
+bekommt: aus heißt vorgeneriert, an heißt live. Beim Start und bei jedem Modellwechsel fragt das
+Spiel kurz den Server des gewählten Modells an (höchstens 2 s). Antwortet er, steht der Schalter an,
+sonst aus. Danach kannst du ihn von Hand umlegen, das gilt bis zum nächsten Modellwechsel. Ein
+Server, der gerade noch sein Modell lädt, zählt als nicht erreichbar.
+
+Kartenordner, Server-Adressen und Zeitlimit stehen im Asset `Assets/Settings/Kartenquelle.asset`.
+Es liegt bewusst außerhalb der Szene und übersteht deshalb den Neuaufbau.
+Eine eigene Einstellungen-Szene ist als [#7](https://github.com/MoFrei98/DorfGen/issues/7)
+vorgemerkt.
 
 | Modell | Vorgeneriert: Ordner | Live: Server |
 |---|---|---|
@@ -58,13 +81,20 @@ ohne Server.
 - **Vorgeneriert:** ein zufälliges Bild aus dem Ordner von Modell und Kartenart. SpriteGenLM legt
   die Karten mit `export-cards` ab, je Modell in seinen Ordner, z. B.
   `export-cards --run lora-001 --out <Spiel>/Assets/StreamingAssets/Cards/lora`.
-- **Live:** `GET <server>?type=<kennung>` an einen lokalen Server je Modell, z. B.
-  `card-server --run lora-001` (Port 8000) und `card-server --run gan-001 --port 8001`.
+- **Live:** `GET <server>?type=<kennung>` an den Server des gewählten Modells, also `card-server`
+  aus SpriteGenLM. Es läuft immer nur einer der beiden Server (Entscheidung in SpriteGenLM vom
+  04.11.2026): für LoRA `card-server --run <lauf>` (Port 8000), für GAN
+  `card-server --run <lauf> --port 8001`. Zum Wechseln den laufenden Server beenden, den anderen
+  starten und im Panel dasselbe Modell wählen.
+- **Prüfung:** Vor jeder Live-Karte liest das Spiel die Statusseite des Servers (`GET /`). Läuft auf
+  dem Port ein anderes Modell, etwa ein GAN-Server, der ohne `--port 8001` gestartet wurde, lehnt es
+  die Karte ab und nennt im Panel den richtigen Befehl. So landet keine GAN-Karte unter LoRA.
 
 Aus jedem PNG oder JPG schneidet das Spiel die größte Wabe, die hineinpasst, und setzt sie genau in
 eine Zelle, unabhängig von der Bildgröße. Neue Dateien im Ordner findet das Spiel beim nächsten Klick,
-ohne Neustart. Ordner, Server-Adressen und Zeitlimit stellst du ebenfalls am Objekt **Kartenquelle**
-ein.
+ohne Neustart. Ordner, Server-Adressen und Zeitlimit stehen im selben Asset. Unverschlüsseltes HTTP
+erlaubt das Spiel nur zu `127.0.0.1` und `localhost`, für einen Server auf einem anderen Rechner
+braucht es HTTPS.
 
 Solange keine echten Karten da sind, liegen in den Ordnern Platzhalter (`platzhalter_*.png`). Ein
 Abzeichen oben in der Wabe zeigt das Modell: blau für LoRA, terrakotta für GAN.

@@ -19,55 +19,56 @@ namespace DorfGen.Cards
         /// <summary>Dreiecksfaecher ueber die sechs Ecken aus <see cref="HexGeometry.Corners"/>.</summary>
         static readonly ushort[] HexTriangles = { 0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5 };
 
-        [Tooltip("Woher die Karten kommen. Im Panel waehlt man nur das Modell - " +
-                 "die Quelle legt fest, wie es seine Karten liefert.")]
-        [SerializeField] CardSourceMode source = CardSourceMode.Pregenerated;
-
-        [Header("Vorgeneriert")]
-        [Tooltip("Ordner mit je einem Unterordner pro Modell (lora, gan) und darin pro " +
-                 "Kartenart (wiese, wald, feld). Relativ zu StreamingAssets oder als absoluter Pfad.")]
-        [SerializeField] string pregeneratedFolder = "Cards";
-
-        [Header("Live")]
-        [Tooltip("Adresse des Python-Servers mit dem LoRA-Modell. Unity haengt ?type=<kartenart> an.")]
-        [SerializeField] string loraEndpoint = "http://127.0.0.1:8000/generate";
-
-        [Tooltip("Adresse des Python-Servers mit dem GAN. Unity haengt ?type=<kartenart> an.")]
-        [SerializeField] string ganEndpoint = "http://127.0.0.1:8001/generate";
-
-        [SerializeField, Min(1)] int liveTimeoutSeconds = 120;
+        [Tooltip("Kartenordner, Server-Adressen und Zeitlimit. Liegt als Asset ausserhalb " +
+                 "der Szene, damit die Einstellungen den Neuaufbau der Szene ueberstehen.")]
+        [SerializeField] CardSourceSettings settings;
 
         readonly Dictionary<CardModel, ICardSource> pregenerated = new();
-        readonly Dictionary<CardModel, ICardSource> live = new();
+        readonly Dictionary<CardModel, HttpCardSource> live = new();
 
-        // Zur Laufzeit erzeugte Objekte gehoeren sonst niemandem und werden
-        // beim Verlassen der Szene hier wieder freigegeben.
-        readonly List<Object> created = new();
+        // Zur Laufzeit erzeugte Objekte gehoeren sonst niemandem. Entfernte Karten
+        // gibt Release frei, alle uebrigen das Verlassen der Szene.
+        readonly HashSet<Object> created = new();
 
-        public CardSourceMode Source => source;
-
-        public string PregeneratedPath => Path.IsPathRooted(pregeneratedFolder)
-            ? pregeneratedFolder
-            : Path.Combine(Application.streamingAssetsPath, pregeneratedFolder);
+        public string PregeneratedPath => Path.IsPathRooted(settings.PregeneratedFolder)
+            ? settings.PregeneratedFolder
+            : Path.Combine(Application.streamingAssetsPath, settings.PregeneratedFolder);
 
         void Awake()
         {
+            if (settings == null)
+            {
+                Debug.LogWarning("[DorfGen] Der Kartenquelle fehlt ihr Einstellungs-Asset, es gelten die " +
+                                 "Standardwerte. Bitte 'DorfGen > Szenen neu aufbauen' ausfuehren.", this);
+                settings = ScriptableObject.CreateInstance<CardSourceSettings>();
+                created.Add(settings);
+            }
+
             foreach (CardModel model in System.Enum.GetValues(typeof(CardModel)))
             {
                 pregenerated[model] = new FolderCardSource(Path.Combine(PregeneratedPath, model.Id()));
-                live[model] = new HttpCardSource(model == CardModel.Lora ? loraEndpoint : ganEndpoint,
-                    liveTimeoutSeconds);
+                live[model] = new HttpCardSource(settings.Endpoint(model), settings.LiveTimeoutSeconds, model);
             }
         }
 
+        /// <summary>
+        /// Antwortet der Server dieses Modells, und welche Kartenarten kann er? Fuer den
+        /// Schalter "Live-Generierung" und die Kennzeichnung der Kartenarten im Panel.
+        /// </summary>
+        public Awaitable<LiveServerStatus> ProbeLiveAsync(CardModel model, CancellationToken cancellationToken)
+        {
+            return live[model].ProbeAsync(cancellationToken);
+        }
+
         /// <exception cref="CardSourceException">Wenn die Quelle kein gueltiges Bild liefert.</exception>
-        public async Awaitable<TileBase> CreateTileAsync(CardType type, CardModel model,
+        public async Awaitable<TileBase> CreateTileAsync(CardType type, CardModel model, CardSourceMode source,
             CancellationToken cancellationToken)
         {
-            var sources = source == CardSourceMode.Live ? live : pregenerated;
-            byte[] image = await sources[model].LoadAsync(type, cancellationToken);
+            ICardSource cardSource = source == CardSourceMode.Live ? live[model] : pregenerated[model];
+            byte[] image = await cardSource.LoadAsync(type, cancellationToken);
 
-            // Wurde die Szene waehrend des Ladens verlassen, keine Objekte mehr anlegen.
+            // Wurde die Karte waehrend des Ladens entfernt oder die Szene verlassen,
+            // keine Objekte mehr anlegen.
             cancellationToken.ThrowIfCancellationRequested();
 
             var tile = ScriptableObject.CreateInstance<Tile>();
@@ -76,6 +77,34 @@ namespace DorfGen.Cards
             created.Add(tile);
 
             return tile;
+        }
+
+        /// <summary>
+        /// Gibt eine entfernte Karte samt Sprite und Textur frei. Sonst blieben
+        /// entfernte Karten bis zum Verlassen der Szene im Grafikspeicher, bei 512 px
+        /// rund 1,4 MB je Karte. Kacheln, die nicht von hier stammen - etwa die
+        /// Startkarte aus der Szene -, bleiben unangetastet.
+        /// </summary>
+        public void Release(TileBase tileBase)
+        {
+            if (tileBase is not Tile tile || !created.Remove(tile))
+                return;
+
+            var sprite = tile.sprite;
+            if (sprite != null)
+            {
+                var texture = sprite.texture;
+                created.Remove(sprite);
+                Destroy(sprite);
+
+                if (texture != null)
+                {
+                    created.Remove(texture);
+                    Destroy(texture);
+                }
+            }
+
+            Destroy(tile);
         }
 
         Sprite CreateSprite(byte[] image, string spriteName)

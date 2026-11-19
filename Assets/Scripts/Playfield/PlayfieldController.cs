@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using DorfGen.Cards;
 using DorfGen.UI;
 using UnityEngine;
@@ -11,9 +13,10 @@ namespace DorfGen.Playfield
 {
     /// <summary>
     /// Verbindet den Spielfeld-Zustand mit der Anzeige: baut das Startfeld auf,
-    /// legt per Klick Karten der im Panel gewaehlten Art an, markiert, wo als
-    /// Naechstes angelegt werden darf, und hebt die Zelle unter der Maus hervor.
-    /// Die Regeln selbst stehen in <see cref="PlayfieldState"/>.
+    /// legt per Klick Karten der im Panel gewaehlten Art an, entfernt sie per
+    /// Rechtsklick wieder, markiert, wo als Naechstes angelegt werden darf, und
+    /// hebt die Zelle unter der Maus hervor. Die Regeln selbst stehen in
+    /// <see cref="PlayfieldState"/>.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PlayfieldController : MonoBehaviour
@@ -36,10 +39,59 @@ namespace DorfGen.Playfield
         [Tooltip("Vorschau auf einem freien Feld - und Platzhalter, solange eine Karte noch laedt.")]
         [SerializeField] TileBase previewTile;
 
+        [Tooltip("Vorlage fuer den Ladekreis auf einer Wabe, deren Karte gerade entsteht.")]
+        [SerializeField] LoadingSpinner spinnerTemplate;
+
+        [Header("Entfernen")]
+        [Tooltip("So weit (in Bildschirmpixeln) darf sich die Maus zwischen Druecken und Loslassen " +
+                 "der rechten Taste bewegen, damit es als Klick zaehlt. Weiter gezogen verschiebt " +
+                 "die rechte Taste nur das Spielfeld.")]
+        [SerializeField, Min(0f)] float removeClickTolerance = 6f;
+
         PlayfieldState state;
         Camera cam;
         Vector3Int? hoveredCell;
         TileBase hoveredTile;
+        Vector2? rightPressPosition;
+
+        // Startaufstellung aus der Szene, fuer "Alles zuruecksetzen".
+        readonly List<(Vector3Int Cell, TileBase Tile)> startLayout = new();
+
+        /// <summary>Eine Karte, die gerade entsteht: zum Abbrechen und mit ihrem Ladekreis.</summary>
+        sealed class PendingCard
+        {
+            public readonly CancellationTokenSource Cancel;
+            public readonly LoadingSpinner Spinner;
+
+            public PendingCard(CancellationTokenSource cancel, LoadingSpinner spinner)
+            {
+                Cancel = cancel;
+                Spinner = spinner;
+            }
+
+            public void Abort()
+            {
+                Cancel.Cancel();
+                HideSpinner();
+            }
+
+            public void HideSpinner()
+            {
+                if (Spinner != null)
+                    UnityEngine.Object.Destroy(Spinner.gameObject);
+            }
+        }
+
+        // Laufende Ladevorgaenge je Zelle. Entfernen und Zuruecksetzen brechen sie ab,
+        // sonst setzte eine fertig geladene Karte das Feld spaeter wieder.
+        readonly Dictionary<Vector3Int, PendingCard> loading = new();
+
+        // Laufende Pruefung, ob der Server des gewaehlten Modells antwortet.
+        CancellationTokenSource serverCheck;
+
+        // Seit dem letzten Modellwechsel von Hand umgelegt? Dann stellt die Pruefung
+        // den Schalter nicht mehr, meldet aber weiter, welche Kartenarten live gehen.
+        bool sourceSetByUser;
 
         void Start()
         {
@@ -54,15 +106,35 @@ namespace DorfGen.Playfield
             }
 
             cam = Camera.main;
+
+            foreach (var cell in OccupiedCells())
+                startLayout.Add((cell, tiles.GetTile(cell)));
+
             CreatePlayfield();
+
+            panel.ModelChanged += OnModelChanged;
+            panel.SourceChangedByUser += OnSourceChangedByUser;
+            _ = FollowServerAsync(panel.SelectedModel);
+
             Debug.Log("[DorfGen] Spielfeld erstellt.");
+        }
+
+        void OnDestroy()
+        {
+            if (panel == null)
+                return;
+
+            panel.ModelChanged -= OnModelChanged;
+            panel.SourceChangedByUser -= OnSourceChangedByUser;
         }
 
         void OnDisable()
         {
-            // Beim Pausieren soll keine Markierung unter der Maus stehen bleiben.
-            if (hover != null)
+            // Beim Pausieren soll keine Markierung unter der Maus stehen bleiben,
+            // und ein Rechtsklick ueber die Pause hinweg zaehlt nicht.
+            if (hover != null && state != null)
                 UpdateHover(null);
+            rightPressPosition = null;
         }
 
         void Update()
@@ -75,7 +147,15 @@ namespace DorfGen.Playfield
             UpdateHover(cell);
 
             if (cell.HasValue && mouse.leftButton.wasPressedThisFrame && state.CanPlace(cell.Value))
-                _ = PlaceCardAsync(cell.Value, panel.SelectedType, panel.SelectedModel);
+            {
+                // Kann der Server die Kartenart nicht, kommt die Karte vorgeneriert -
+                // das Panel kuendigt es an der Kartenart mit "nur vorgeneriert" an.
+                var type = panel.SelectedType;
+                var source = panel.IsLive(type) ? CardSourceMode.Live : CardSourceMode.Pregenerated;
+                _ = PlaceCardAsync(cell.Value, type, panel.SelectedModel, source);
+            }
+
+            HandleRemoveClick(mouse, cell);
         }
 
         /// <summary>Zelle unter dem Mauszeiger, oder null, solange er ueber der UI liegt.</summary>
@@ -139,7 +219,7 @@ namespace DorfGen.Playfield
             }
         }
 
-        async Awaitable PlaceCardAsync(Vector3Int cell, CardType type, CardModel model)
+        async Awaitable PlaceCardAsync(Vector3Int cell, CardType type, CardModel model, CardSourceMode source)
         {
             // Sofort reservieren: Waehrend die Karte laedt, ist das Feld belegt
             // und zaehlt schon als Nachbar fuer die naechste Karte.
@@ -147,19 +227,35 @@ namespace DorfGen.Playfield
             tiles.SetTile(cell, previewTile);
             RefreshFreeCells();
 
-            panel.ShowStatus(cards.Source == CardSourceMode.Live
+            panel.ShowStatus(source == CardSourceMode.Live
                 ? $"{type}-Karte wird mit {model.Label()} generiert ..."
-                : $"{type}-Karte von {model.Label()} wird geladen ...");
+                : panel.SelectedSource == CardSourceMode.Live
+                    ? $"{type} gibt es live noch nicht, die Karte kommt vorgeneriert ..."
+                    : $"{type}-Karte von {model.Label()} wird geladen ...");
+
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+            var pending = new PendingCard(cancel, ShowSpinner(cell));
+            loading[cell] = pending;
 
             try
             {
-                var tile = await cards.CreateTileAsync(type, model, destroyCancellationToken);
+                var tile = await cards.CreateTileAsync(type, model, source, cancel.Token);
+
+                // Kam das Entfernen genau zwischen Fertigstellung und dieser Zeile,
+                // die Karte nicht mehr setzen, sondern gleich freigeben.
+                if (cancel.IsCancellationRequested)
+                {
+                    cards.Release(tile);
+                    return;
+                }
+
                 tiles.SetTile(cell, tile);
                 panel.ShowStatus(string.Empty);
             }
             catch (OperationCanceledException)
             {
-                // Die Szene wird verlassen - es gibt nichts mehr anzuzeigen.
+                // Szene verlassen, Karte entfernt oder Spielfeld zurueckgesetzt -
+                // das Feld ist schon aufgeraeumt.
             }
             catch (Exception e)
             {
@@ -172,6 +268,158 @@ namespace DorfGen.Playfield
                 panel.ShowStatus(message);
                 Debug.LogWarning($"[DorfGen] {message}\n{e}", this);
             }
+            finally
+            {
+                // Nur den eigenen Eintrag austragen - auf derselben Zelle kann
+                // inzwischen schon eine neue Karte laden.
+                if (loading.TryGetValue(cell, out var current) && current == pending)
+                    loading.Remove(cell);
+                pending.HideSpinner();
+            }
+        }
+
+        LoadingSpinner ShowSpinner(Vector3Int cell)
+        {
+            if (spinnerTemplate == null)
+                return null;
+
+            var spinner = Instantiate(spinnerTemplate, tiles.GetCellCenterWorld(cell), Quaternion.identity,
+                spinnerTemplate.transform.parent);
+            spinner.name = $"Ladekreis_{cell.x}_{cell.y}";
+            spinner.gameObject.SetActive(true);
+            return spinner;
+        }
+
+        /// <summary>
+        /// Rechtsklick entfernt die Karte unter der Maus. Mit gedrueckter rechter
+        /// Taste gezogen verschiebt <see cref="PlayfieldCamera"/> dagegen das
+        /// Spielfeld - deshalb zaehlt nur, was sich zwischen Druecken und Loslassen
+        /// kaum bewegt hat.
+        /// </summary>
+        void HandleRemoveClick(Mouse mouse, Vector3Int? cell)
+        {
+            Vector2 pointer = mouse.position.ReadValue();
+
+            // Ueber dem Panel gedrueckt (cell == null) entfernt nichts.
+            if (mouse.rightButton.wasPressedThisFrame)
+                rightPressPosition = cell.HasValue ? pointer : null;
+
+            if (!mouse.rightButton.wasReleasedThisFrame || !rightPressPosition.HasValue)
+                return;
+
+            bool isClick = Vector2.Distance(pointer, rightPressPosition.Value) <= removeClickTolerance;
+            rightPressPosition = null;
+
+            if (isClick && cell.HasValue && state.IsOccupied(cell.Value))
+                RemoveCard(cell.Value);
+        }
+
+        void RemoveCard(Vector3Int cell)
+        {
+            if (loading.Remove(cell, out var pending))
+                pending.Abort();
+
+            var tile = tiles.GetTile(cell);
+            tiles.SetTile(cell, null);
+            cards.Release(tile);
+
+            state.Remove(cell);
+            RefreshFreeCells();
+
+            panel.ShowStatus(state.Count == 0
+                ? "Spielfeld leer: Die erste Karte darf ueberall liegen."
+                : string.Empty);
+        }
+
+        /// <summary>
+        /// Setzt das Spielfeld auf die Startaufstellung der Szene zurueck: bricht
+        /// laufende Ladevorgaenge ab und gibt alle gelegten Karten frei. Die Auswahl
+        /// im Panel bleibt, wie sie ist. Die Ansicht setzt <see cref="PlayfieldCamera"/>
+        /// zurueck, beide haengen am selben Button.
+        /// </summary>
+        public void ResetPlayfield()
+        {
+            foreach (var pending in loading.Values)
+                pending.Abort();
+            loading.Clear();
+
+            foreach (var cell in OccupiedCells().ToList())
+                cards.Release(tiles.GetTile(cell));
+
+            tiles.ClearAllTiles();
+            foreach (var (cell, tile) in startLayout)
+                tiles.SetTile(cell, tile);
+
+            hover.ClearAllTiles();
+            hoveredCell = null;
+            hoveredTile = null;
+
+            CreatePlayfield();
+            panel.ShowStatus("Spielfeld zurueckgesetzt.");
+        }
+
+        void OnModelChanged(CardModel model)
+        {
+            _ = FollowServerAsync(model);
+        }
+
+        void OnSourceChangedByUser()
+        {
+            // Die Wahl von Hand gilt bis zum naechsten Modellwechsel.
+            sourceSetByUser = true;
+        }
+
+        /// <summary>
+        /// Stellt den Schalter "Live-Generierung" an, wenn der Server des Modells
+        /// antwortet, sonst aus. Laeuft beim Start und bei jedem Modellwechsel.
+        /// </summary>
+        async Awaitable FollowServerAsync(CardModel model)
+        {
+            serverCheck?.Cancel();
+            using var check = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+            serverCheck = check;
+            sourceSetByUser = false;
+
+            // Was der Server des vorigen Modells konnte, gilt fuer dieses nicht.
+            panel.SetLiveServer(default);
+
+            try
+            {
+                var server = await cards.ProbeLiveAsync(model, check.Token);
+
+                // Inzwischen schon das naechste Modell gewaehlt.
+                if (check.IsCancellationRequested)
+                    return;
+
+                panel.SetLiveServer(server);
+                if (!sourceSetByUser)
+                    panel.SetSource(server.Reachable ? CardSourceMode.Live : CardSourceMode.Pregenerated);
+                panel.ShowStatus(DescribeServer(model, server));
+            }
+            catch (OperationCanceledException)
+            {
+                // Abgeloest durch einen neueren Check oder die Szene wird verlassen.
+            }
+            finally
+            {
+                if (serverCheck == check)
+                    serverCheck = null;
+            }
+        }
+
+        static string DescribeServer(CardModel model, LiveServerStatus server)
+        {
+            if (!server.Reachable)
+                return $"{model.Label()}: kein Server, Karten kommen aus dem Ordner.";
+
+            var missing = Enum.GetValues(typeof(CardType)).Cast<CardType>()
+                .Where(type => !server.Offers(type))
+                .ToList();
+
+            return missing.Count == 0
+                ? $"{model.Label()}: Server erreichbar, Karten kommen live."
+                : $"{model.Label()}: Server erreichbar, Karten kommen live. " +
+                  $"Nur vorgeneriert: {string.Join(", ", missing)}.";
         }
 
         void RefreshFreeCells()

@@ -32,10 +32,22 @@ namespace DorfGen.Playfield
         Camera cam;
         bool dragging;
         Vector2 grabPoint;
+        Vector3 startPosition;
+        float startSize;
 
         void Awake()
         {
             cam = GetComponent<Camera>();
+            startPosition = transform.position;
+            startSize = cam.orthographicSize;
+        }
+
+        /// <summary>Zurueck zur Ansicht beim Start, etwa nach "Alles zuruecksetzen".</summary>
+        public void ResetView()
+        {
+            dragging = false;
+            transform.position = startPosition;
+            cam.orthographicSize = startSize;
         }
 
         void OnValidate()
