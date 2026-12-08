@@ -170,6 +170,7 @@ Tools/           Doku der Python-Schnittstelle und Beispielserver
 - uGUI und TextMeshPro
 - Tilemap im Layout „Hexagon Point Top“
 - Referenzauflösung 1920 × 1080
+- Paket `com.unity.pipeline` für die Unity CLI: Prüfen im Editor von der Kommandozeile, im Spiel nicht genutzt
 
 ## Stand
 

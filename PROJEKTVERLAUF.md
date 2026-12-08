@@ -40,7 +40,8 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | 04.11.2026 | `e3d9271` | – | Panel wählt das Modell (LoRA-Diffusion oder GAN-Baseline) statt der Quelle, Kartenordner und Server je Modell |
 | 04.11.2026 | `93dc43d` | #3 | Live-Anbindung an `card-server`: Einstellungen als Asset, Modellprüfung über die Statusseite, HTTP zu localhost erlaubt, Schalter „Live-Generierung“ im Panel |
 | 19.11.2026 | `93dc43d` | – | Karten per Rechtsklick entfernen, „Alles zurücksetzen“, Live-Schalter folgt der Erreichbarkeit des Servers, Live-Lampe, Ladekreis, Kartenart Haus, Panel neu geordnet, Kartenarten ohne Live-Modell als „nur vorgeneriert“ |
-| 07.12.2026 | noch offen | – | Spiel fragt den Server alle 3 s ab, Häuser von `gan-sdxl-001` und `lora-sdxl-001` live im Spiel geprüft. Schalter „An Nachbarn anpassen“ für LoRA: Bilder der Nachbarkarten gehen per `POST` an `card-server` |
+| 07.12.2026 | `f15624a` | – | Spiel fragt den Server alle 3 s ab, Häuser von `gan-sdxl-001` und `lora-sdxl-001` live im Spiel geprüft. Schalter „An Nachbarn anpassen“ für LoRA: Bilder der Nachbarkarten gehen per `POST` an `card-server` |
+| 08.12.2026 | noch offen | – | Paket `com.unity.pipeline` für die Unity CLI: Kompilieren, Play-Modus, Karten legen und Spielansicht aufnehmen ohne Maus |
 
 ### Issues
 
@@ -225,6 +226,12 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     Git LFS.
 38. **Planung über GitHub-Issues.** Commits schließen ihr Issue über `Closes #N` und begründen in der
     Nachricht, warum etwas so umgesetzt ist. Das Repository ist privat.
+39. **Paket `com.unity.pipeline` für Prüfungen ohne Maus.** Seit 08.12.2026 steuert die Unity CLI den
+    offenen Editor: neu kompilieren, Play-Modus starten, per `script eval` Karten legen, die
+    Spielansicht als PNG aufnehmen und die Konsole auf Fehler prüfen. Vorher lief das per
+    Bildschirmsteuerung, und Fenster, die immer im Vordergrund liegen, verdeckten Teile der
+    Spielansicht. Das Paket ist nur ein Werkzeug, das Spiel nutzt es nicht. Es zieht
+    `com.unity.nuget.newtonsoft-json` mit.
 
 ## Abweichungen vom GDD
 
@@ -244,7 +251,16 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 2. Prüfung außerhalb von Unity: Die Skripte werden gegen die Unity-Assemblies kompiliert,
    Geometrie wie Nachbarn und Zuschnitt wird numerisch nachgerechnet.
 3. Prüfung in Unity: Kompilieren abwarten, Szenen neu aufbauen, im Play-Modus nach einer kurzen
-   Checkliste testen. Rendering und Eingabe lassen sich nur dort zuverlässig prüfen.
+   Checkliste testen. Rendering und Eingabe lassen sich nur dort zuverlässig prüfen. Das geht auch
+   von der Kommandozeile (Entscheidung 39), etwa:
+   ```powershell
+   $env:UNITY_PROJECT_PATH = "F:\Unity\Projects\DorfGen"
+   unity recompile
+   unity command editor.playmode start
+   unity command capture game_view --output-path "$env:TEMP\dorfgen.png"
+   unity command console status
+   unity command editor.playmode stop
+   ```
 4. Commit mit Begründung und `Closes #N`, dann Push.
 
 Code, Commit-Nachrichten und Dokumentation sind teilweise mit Claude (Claude Code) entstanden.
@@ -262,6 +278,9 @@ Solche Commits tragen eine Zeile `Co-Authored-By`, das lässt sich über die His
   die bleiben sollen, gehören in ein Asset wie `Kartenquelle.asset`.
 - **GAN-Server immer mit `--port 8001` starten.** Ohne lauscht er auf dem LoRA-Port. Das Spiel lehnt
   die Karten dann ab und nennt im Panel den richtigen Befehl.
+- **Unity kompiliert im Hintergrund nicht von selbst.** Am 07.12.2026 lief das Spiel noch mit den
+  Assemblies vom 19.11.2026, weil das Editor-Fenster keinen Fokus bekommen hatte. Abhilfe: Strg+R im
+  Editor oder `unity recompile`.
 - **Git LFS ist Pflicht.** Ohne LFS fehlen nach dem Klonen Grafiken und Schriften.
 
 ## Offene Punkte
