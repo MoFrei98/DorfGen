@@ -41,7 +41,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | 04.11.2026 | `93dc43d` | #3 | Live-Anbindung an `card-server`: Einstellungen als Asset, Modellprüfung über die Statusseite, HTTP zu localhost erlaubt, Schalter „Live-Generierung“ im Panel |
 | 19.11.2026 | `93dc43d` | – | Karten per Rechtsklick entfernen, „Alles zurücksetzen“, Live-Schalter folgt der Erreichbarkeit des Servers, Live-Lampe, Ladekreis, Kartenart Haus, Panel neu geordnet, Kartenarten ohne Live-Modell als „nur vorgeneriert“ |
 | 07.12.2026 | `f15624a` | – | Spiel fragt den Server alle 3 s ab, Häuser von `gan-sdxl-001` und `lora-sdxl-001` live im Spiel geprüft. Schalter „An Nachbarn anpassen“ für LoRA: Bilder der Nachbarkarten gehen per `POST` an `card-server` |
-| 08.12.2026 | noch offen | – | Paket `com.unity.pipeline` für die Unity CLI: Kompilieren, Play-Modus, Karten legen und Spielansicht aufnehmen ohne Maus |
+| 08.12.2026 | `1d596a2` | – | Paket `com.unity.pipeline` für die Unity CLI: Kompilieren, Play-Modus, Karten legen und Spielansicht aufnehmen ohne Maus |
 
 ### Issues
 
@@ -109,10 +109,13 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 15. **Live:** `GET <server>?type=<kennung>` mit 120 Sekunden Zeitlimit, ein Port je Modell (LoRA auf
     8000, GAN auf 8001). Es läuft immer nur einer der beiden Server, so hat es SpriteGenLM am
     04.11.2026 entschieden: Die Modelle teilen sich dann nicht GPU und Grafikspeicher, und die Latenz
-    je Karte bleibt je Modell messbar. Der echte Server ist `card-server` aus SpriteGenLM, der
-    Beispielserver in `Tools/` kommt ohne Abhängigkeiten aus. Gemessen am 04.11.2026 (RTX 5070 Ti):
-    eine LoRA-Karte braucht 1,15 bis 1,45 s, eine GAN-Karte 8 bis 19 ms, der Start bis zur
-    Bereitschaft 10,1 s bzw. 4,3 s. Das Zeitlimit von 120 s reicht damit deutlich.
+    je Karte bleibt je Modell messbar. Der echte Server ist `card-server` aus SpriteGenLM. Der
+    Beispielserver in `Tools/` kommt ohne Abhängigkeiten aus und bleibt bewusst im Repository
+    (08.12.2026): Wer nur DorfGen hat, etwa aus dem Anhang der Arbeit, kann damit den Live-Modus ohne
+    SpriteGenLM, Modelle und GPU durchspielen. Er liefert nur vorhandene Bilder aus den Kartenordnern,
+    nutzt keine Nachbarn und muss bei jeder Änderung am Protokoll mitgezogen werden. Gemessen am
+    04.11.2026 (RTX 5070 Ti): eine LoRA-Karte braucht 1,15 bis 1,45 s, eine GAN-Karte 8 bis 19 ms,
+    der Start bis zur Bereitschaft 10,1 s bzw. 4,3 s. Das Zeitlimit von 120 s reicht damit deutlich.
 16. **Jedes Bild passt unabhängig von seiner Auflösung in eine Zelle.** Die Pixel pro Unit entsprechen
     der Wabenhöhe im Bild. Damit die Pixelart scharf bleibt, liefert SpriteGenLM jede Karte per
     Nearest-Neighbor auf 512 px vergrößert. Unity verkleinert dann nur noch.
