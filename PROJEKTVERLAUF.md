@@ -38,8 +38,9 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | 30.10.2026 | `2897577` | – | Kartenarten auf Wiese, Wald und Feld umgestellt |
 | 30.10.2026 | `232b1dc` | – | README ergänzt |
 | 04.11.2026 | `e3d9271` | – | Panel wählt das Modell (LoRA-Diffusion oder GAN-Baseline) statt der Quelle, Kartenordner und Server je Modell |
-| 04.11.2026 | noch offen | #3 | Live-Anbindung an `card-server`: Einstellungen als Asset, Modellprüfung über die Statusseite, HTTP zu localhost erlaubt, Schalter „Live-Generierung“ im Panel |
-| 19.11.2026 | noch offen | – | Karten per Rechtsklick entfernen, „Alles zurücksetzen“, Live-Schalter folgt der Erreichbarkeit des Servers, Live-Lampe, Ladekreis, Kartenart Haus, Panel neu geordnet, Kartenarten ohne Live-Modell als „nur vorgeneriert“ |
+| 04.11.2026 | `93dc43d` | #3 | Live-Anbindung an `card-server`: Einstellungen als Asset, Modellprüfung über die Statusseite, HTTP zu localhost erlaubt, Schalter „Live-Generierung“ im Panel |
+| 19.11.2026 | `93dc43d` | – | Karten per Rechtsklick entfernen, „Alles zurücksetzen“, Live-Schalter folgt der Erreichbarkeit des Servers, Live-Lampe, Ladekreis, Kartenart Haus, Panel neu geordnet, Kartenarten ohne Live-Modell als „nur vorgeneriert“ |
+| 07.12.2026 | noch offen | – | Spiel fragt den Server alle 3 s ab, Häuser von `gan-sdxl-001` und `lora-sdxl-001` live im Spiel geprüft. Schalter „An Nachbarn anpassen“ für LoRA: Bilder der Nachbarkarten gehen per `POST` an `card-server` |
 
 ### Issues
 
@@ -184,6 +185,12 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     fragt das Spiel die Statusseite des Servers ab, höchstens 2 s lang. Antwortet der Server des
     gewählten Modells, steht der Schalter an, sonst aus. Von Hand umgelegt gilt bis zum nächsten
     Modellwechsel. Ein Server, der gerade noch sein Modell lädt, zählt als nicht erreichbar.
+    Seit dem 07.12.2026 fragt das Spiel außerdem alle 3 s nach und meldet nur Änderungen. Vorher blieb
+    der Stand vom Start stehen: Ein Server, der nach dem Spiel startete, blieb aus, und nach einem
+    Neustart mit einem Lauf, der Haus kennt, stand unter Haus weiter „nur vorgeneriert“. In beiden
+    Fällen kamen Platzhalter statt Karten vom Server. Abgeschaltet wird Live erst nach zwei
+    ausbleibenden Antworten in Folge, und solange Karten laden, fragt das Spiel nicht nach: Ein Server,
+    der gerade rechnet, soll nicht kurz als weg gelten.
 33. **Live-Lampe und Ladekreis.** Steht die Quelle auf Live, blinkt neben dem Status eine rote Lampe
     „LIVE“. Im Publikum sieht man so, dass die Karten in diesem Moment entstehen. Auf jeder Wabe,
     deren Karte gerade lädt, dreht sich ein Ladekreis wie im GDD-Mockup: grauer Ring, terrakottafarbener
@@ -198,13 +205,25 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     das Panel im Live-Modus „nur vorgeneriert“ darunter, und ein Klick legt eine vorgenerierte
     Karte. Das ist kein stiller Ersatz: Die Beschriftung kündigt es vorher an, der Status nennt es
     beim Legen. Ohne diese Angabe würde erst nach dem Klick ein Fehler erscheinen.
+36. **„An Nachbarn anpassen“ nur für LoRA, zu Beginn aus.** Laut Entscheidung in SpriteGenLM vom
+    07.12.2026 nutzt `card-server` die Nachbarn nur beim LoRA, es malt die neue Karte per Inpainting
+    in deren Ränder hinein. Das GAN kann das nicht. Der Schalter steht unter „Live-Generierung“ und
+    ist bei GAN und bei vorgenerierten Karten ausgegraut, darunter steht der Grund. Er steht zu
+    Beginn aus, damit LoRA- und GAN-Karten unter denselben Bedingungen entstehen. Eingeschaltet
+    zeigt er in der Vorführung, was das LoRA mit Kontext kann. Mit geht je
+    Nachbar genau das Bild, aus dem seine Karte entstand: Das Spiel hält die Bytes jeder Karte bis
+    zum Entfernen, denn die Textur ist nach dem Laden nicht mehr lesbar. Die Startkarte und Karten,
+    die noch laden, haben kein Bild und fehlen. Ohne fertigen Nachbarn bleibt es beim `GET`, so
+    laufen ältere Server weiter. Der Status liest aus den Antwortköpfen, was der Server tatsächlich
+    getan hat, statt es aus der Anfrage zu schließen. Geprüft am 07.12.2026 mit `lora-sdxl-001`: zwei
+    Häuser, darunter eine Wiese, der Server meldet `ne,nw (Inpainting)`.
 
 ### Repository
 
-36. **Offizielle Unity-Vorlagen für `.gitignore` und `.gitattributes`.** Ergänzt sind nur VS Code,
+37. **Offizielle Unity-Vorlagen für `.gitignore` und `.gitattributes`.** Ergänzt sind nur VS Code,
     Visual-Studio-Berichte und die lokalen Claude-Einstellungen. Grafiken und Schriften liegen in
     Git LFS.
-37. **Planung über GitHub-Issues.** Commits schließen ihr Issue über `Closes #N` und begründen in der
+38. **Planung über GitHub-Issues.** Commits schließen ihr Issue über `Closes #N` und begründen in der
     Nachricht, warum etwas so umgesetzt ist. Das Repository ist privat.
 
 ## Abweichungen vom GDD
@@ -248,10 +267,11 @@ Solche Commits tragen eine Zeile `Co-Authored-By`, das lässt sich über die His
 ## Offene Punkte
 
 - **#5 Startkarte:** die grüne Platzhalter-Startkarte durch eine echte Karte des gewählten Modells
-  ersetzen, wie im GDD vorgesehen.
+  ersetzen, wie im GDD vorgesehen. Bis dahin zählt sie für „An Nachbarn anpassen“ nicht als Nachbar.
 - **Kamera:** Das Spielfeld lässt sich ganz aus dem Bild schieben. Eine Begrenzung oder eine Taste
   „zurück zur Mitte“ wäre für Vorführungen hilfreich.
-- **Haus vorgeneriert:** Für Haus liegen nur Platzhalter (angelegt von „Szenen neu aufbauen“). Echte
-  Karten schreibt `export-cards` aus SpriteGenLM, live geht Haus seit dem 19.11.2026.
+- **Vorgenerierte Karten:** Für alle Kartenarten liegen nur Platzhalter (angelegt von „Szenen neu
+  aufbauen“). Echte Karten schreibt `export-cards` aus SpriteGenLM, etwa aus `gan-sdxl-001` und
+  `lora-sdxl-001`. Live kommen alle vier Arten einschließlich Haus vom Server, geprüft am 07.12.2026.
 - **Arbeitstitel im Hauptmenü:** Die Fußzeile nennt noch „Stilkontrollierte Generierung von
   2D-Tile-Sprites“, die README den aktuellen Titel.

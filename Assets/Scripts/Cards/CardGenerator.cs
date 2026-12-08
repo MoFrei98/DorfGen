@@ -30,6 +30,11 @@ namespace DorfGen.Cards
         // gibt Release frei, alle uebrigen das Verlassen der Szene.
         readonly HashSet<Object> created = new();
 
+        // Das Bild, aus dem eine Karte entstand - geht als Nachbar an card-server mit.
+        // Die Textur selbst ist nach dem Laden nicht mehr lesbar, und so bekommt der
+        // Server genau die Bytes zurueck, die er geliefert hat.
+        readonly Dictionary<Tile, byte[]> images = new();
+
         public string PregeneratedPath => Path.IsPathRooted(settings.PregeneratedFolder)
             ? settings.PregeneratedFolder
             : Path.Combine(Application.streamingAssetsPath, settings.PregeneratedFolder);
@@ -60,12 +65,23 @@ namespace DorfGen.Cards
             return live[model].ProbeAsync(cancellationToken);
         }
 
+        /// <summary>
+        /// Laedt eine Karte und macht daraus ein Tile. <paramref name="neighbors"/> gehen
+        /// nur bei Live mit, je Richtung das Bild der angrenzenden Karte (siehe
+        /// <see cref="TryGetImage"/>); vorgeneriert spielen sie keine Rolle.
+        /// </summary>
         /// <exception cref="CardSourceException">Wenn die Quelle kein gueltiges Bild liefert.</exception>
-        public async Awaitable<TileBase> CreateTileAsync(CardType type, CardModel model, CardSourceMode source,
+        public async Awaitable<(TileBase Tile, NeighborUse Neighbors)> CreateTileAsync(CardType type,
+            CardModel model, CardSourceMode source, IReadOnlyDictionary<HexDirection, byte[]> neighbors,
             CancellationToken cancellationToken)
         {
-            ICardSource cardSource = source == CardSourceMode.Live ? live[model] : pregenerated[model];
-            byte[] image = await cardSource.LoadAsync(type, cancellationToken);
+            byte[] image;
+            var neighborUse = NeighborUse.NotSent;
+
+            if (source == CardSourceMode.Live)
+                (image, neighborUse) = await live[model].GenerateAsync(type, neighbors, cancellationToken);
+            else
+                image = await pregenerated[model].LoadAsync(type, cancellationToken);
 
             // Wurde die Karte waehrend des Ladens entfernt oder die Szene verlassen,
             // keine Objekte mehr anlegen.
@@ -75,8 +91,20 @@ namespace DorfGen.Cards
             tile.name = $"Karte_{model}_{type}";
             tile.sprite = CreateSprite(image, tile.name);
             created.Add(tile);
+            images[tile] = image;
 
-            return tile;
+            return (tile, neighborUse);
+        }
+
+        /// <summary>
+        /// Das Bild, aus dem diese Karte entstand. Nein fuer Kacheln, die nicht von
+        /// hier stammen, etwa die Startkarte aus der Szene oder den Platzhalter einer
+        /// Karte, die noch laedt.
+        /// </summary>
+        public bool TryGetImage(TileBase tileBase, out byte[] image)
+        {
+            image = null;
+            return tileBase is Tile tile && images.TryGetValue(tile, out image);
         }
 
         /// <summary>
@@ -90,6 +118,7 @@ namespace DorfGen.Cards
             if (tileBase is not Tile tile || !created.Remove(tile))
                 return;
 
+            images.Remove(tile);
             var sprite = tile.sprite;
             if (sprite != null)
             {
@@ -168,6 +197,7 @@ namespace DorfGen.Cards
             }
 
             created.Clear();
+            images.Clear();
         }
     }
 }

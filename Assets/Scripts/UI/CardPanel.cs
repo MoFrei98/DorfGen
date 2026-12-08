@@ -8,13 +8,16 @@ using UnityEngine.UI;
 namespace DorfGen.UI
 {
     /// <summary>
-    /// Panel am linken Rand: Modell, Kartenart und Quelle waehlen, Status der
-    /// letzten Karte lesen. Kennt nur die Auswahl - angelegt wird im PlayfieldController.
+    /// Panel am linken Rand: Modell, Kartenart und Quelle waehlen, LoRA-Karten an
+    /// ihre Nachbarn anpassen lassen, Status der letzten Karte lesen. Kennt nur die
+    /// Auswahl - angelegt wird im PlayfieldController.
     /// </summary>
     /// <remarks>
     /// Wiese und LoRA sind die Vorauswahl ihrer ToggleGroup: Ist keiner der
     /// anderen Schalter an, gilt die Vorauswahl. Den Schalter "Live-Generierung"
-    /// stellt der PlayfieldController nach der Erreichbarkeit des Servers.
+    /// stellt der PlayfieldController nach der Erreichbarkeit des Servers. "An
+    /// Nachbarn anpassen" steht zu Beginn aus: Ohne ihn entstehen LoRA- und GAN-Karten
+    /// unter denselben Bedingungen.
     /// </remarks>
     [DisallowMultipleComponent]
     public sealed class CardPanel : MonoBehaviour
@@ -39,10 +42,24 @@ namespace DorfGen.UI
         [Tooltip("Blinkende Lampe neben dem Status, sichtbar nur bei Live-Generierung.")]
         [SerializeField] GameObject liveLamp;
 
+        [Header("Nachbarn")]
+        [Tooltip("An: Die LoRA-Diffusion bekommt live die Bilder der angrenzenden Karten mit und " +
+                 "malt die neue Karte in deren Raender hinein. Das GAN kann das nicht.")]
+        [SerializeField] Toggle neighbors;
+
+        [Tooltip("Zeile des Schalters: ausgegraut und gesperrt, solange er nicht wirkt.")]
+        [SerializeField] CanvasGroup neighborsRow;
+
+        [SerializeField] TMP_Text neighborsLabel;
+
+        [Tooltip("Beschriftung des Schalters, solange er nicht wirkt. {0} ist der Name, {1} der Grund.")]
+        [SerializeField] string neighborsHintFormat = "{0}\n<size=60%>{1}</size>";
+
         [SerializeField] TMP_Text status;
 
         readonly Dictionary<CardType, (TMP_Text Label, string Name)> typeLabels = new();
         LiveServerStatus liveServer;
+        string neighborsName;
 
         /// <summary>Das Modell wurde im Panel gewechselt.</summary>
         public event Action<CardModel> ModelChanged;
@@ -66,17 +83,35 @@ namespace DorfGen.UI
         public CardSourceMode SelectedSource =>
             live != null && live.isOn ? CardSourceMode.Live : CardSourceMode.Pregenerated;
 
+        /// <summary>
+        /// Kann der Schalter "An Nachbarn anpassen" gerade wirken? Nur bei LoRA und live:
+        /// card-server nutzt die Nachbarn nur fuer das LoRA (Inpainting, SpriteGenLM
+        /// vom 07.12.2026), vorgenerierte Karten stehen schon fest.
+        /// </summary>
+        public bool NeighborsAvailable =>
+            SelectedModel == CardModel.Lora && SelectedSource == CardSourceMode.Live;
+
+        /// <summary>Sollen beim Legen die Bilder der angrenzenden Karten mitgehen?</summary>
+        public bool UseNeighbors => neighbors != null && neighbors.isOn && NeighborsAvailable;
+
         void Awake()
         {
             RememberLabel(CardType.Wiese, wiese);
             RememberLabel(CardType.Wald, wald);
             RememberLabel(CardType.Feld, feld);
             RememberLabel(CardType.Haus, haus);
+            neighborsName = neighborsLabel != null ? neighborsLabel.text : string.Empty;
 
             // Die ToggleGroup schaltet GAN beim Wechsel zu LoRA aus und umgekehrt -
             // der GAN-Schalter meldet also jeden Modellwechsel.
             if (gan != null)
-                gan.onValueChanged.AddListener(_ => ModelChanged?.Invoke(SelectedModel));
+            {
+                gan.onValueChanged.AddListener(_ =>
+                {
+                    UpdateSourceDisplay();
+                    ModelChanged?.Invoke(SelectedModel);
+                });
+            }
 
             // SetSource stellt den Schalter ohne Ereignis - was hier ankommt, kam vom Nutzer.
             if (live != null)
@@ -141,6 +176,34 @@ namespace DorfGen.UI
                     ? string.Format(pregeneratedOnlyFormat, name)
                     : name;
             }
+
+            UpdateNeighborsDisplay();
+        }
+
+        /// <summary>
+        /// Der Nachbar-Schalter behaelt seinen Zustand, ist aber nur bei LoRA und live
+        /// bedienbar. Sonst ist er ausgegraut, und darunter steht, warum.
+        /// </summary>
+        void UpdateNeighborsDisplay()
+        {
+            bool available = NeighborsAvailable;
+
+            if (neighborsRow != null)
+            {
+                neighborsRow.interactable = available;
+                neighborsRow.alpha = available ? 1f : 0.5f;
+            }
+
+            if (neighborsLabel == null)
+                return;
+
+            string reason = available ? null
+                : SelectedModel != CardModel.Lora ? "nur " + CardModel.Lora.Label()
+                : "nur bei Live-Generierung";
+
+            neighborsLabel.text = reason == null
+                ? neighborsName
+                : string.Format(neighborsHintFormat, neighborsName, reason);
         }
     }
 }

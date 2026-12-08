@@ -441,6 +441,15 @@ namespace DorfGen.EditorTools
             AddHeading(rect, "Überschrift_Quelle", "Quelle");
             var live = CreateSwitchRow(rect, "Schalter_Live", "Live-Generierung");
 
+            // Unterpunkt von Live, nur für die LoRA-Diffusion: Die Bilder der angrenzenden
+            // Karten gehen mit, und das LoRA malt die neue Karte in deren Ränder hinein.
+            // Steht zu Beginn aus, sonst entstünden LoRA- und GAN-Karten unter
+            // ungleichen Bedingungen. Zwei Zeilen hoch: Wirkt der Schalter nicht, steht
+            // darunter, warum. Etwas kleiner, damit die Beschriftung neben den Schalter passt.
+            var neighbors = CreateSwitchRow(rect, "Schalter_Nachbarn", "An Nachbarn anpassen", 20f, 52f);
+            var neighborsRow = neighbors.transform.parent.gameObject.AddComponent<CanvasGroup>();
+            var neighborsLabel = neighborsRow.GetComponentInChildren<TMP_Text>();
+
             // Statuszeile: links die Live-Lampe (nur bei Live sichtbar), rechts die Meldung.
             var statusRow = NewRect("Statuszeile", rect);
             var statusLayout = statusRow.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -468,7 +477,8 @@ namespace DorfGen.EditorTools
 
             var panel = rect.gameObject.AddComponent<CardPanel>();
             Wire(panel, ("wiese", wiese), ("wald", wald), ("feld", feld), ("haus", haus), ("gan", gan),
-                ("live", live), ("liveLamp", lamp), ("status", status));
+                ("live", live), ("liveLamp", lamp), ("neighbors", neighbors), ("neighborsRow", neighborsRow),
+                ("neighborsLabel", neighborsLabel), ("status", status));
             return panel;
         }
 
@@ -507,14 +517,15 @@ namespace DorfGen.EditorTools
         /// Zeile mit Beschriftung links und Schiebeschalter rechts. Der Schalter
         /// ist ein Toggle, Schiene und gleitenden Knopf übernimmt UISwitch.
         /// </summary>
-        static Toggle CreateSwitchRow(RectTransform parent, string name, string label)
+        static Toggle CreateSwitchRow(RectTransform parent, string name, string label,
+            float fontSize = 22f, float height = 44f)
         {
             const float trackWidth = 60f;
             const float trackHeight = 32f;
             const float knobSize = 24f;
 
             var row = NewRect(name, parent);
-            AddLayout(row, -1f, 44f);
+            AddLayout(row, -1f, height);
 
             var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.childAlignment = TextAnchor.MiddleLeft;
@@ -524,8 +535,8 @@ namespace DorfGen.EditorTools
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
 
-            var text = NewText("Beschriftung", row, label, 22f, DorfGenPalette.Forest, TextAlignmentOptions.Left);
-            AddLayout(text.rectTransform, -1f, 44f).flexibleWidth = 1f;
+            var text = NewText("Beschriftung", row, label, fontSize, DorfGenPalette.Forest, TextAlignmentOptions.Left);
+            AddLayout(text.rectTransform, -1f, height).flexibleWidth = 1f;
 
             // Der Kreis gesliced ergibt eine Pille. Der Multiplikator verkleinert den
             // Rand auf die halbe Schienenhöhe, damit die Enden genau halbrund sind.
@@ -551,6 +562,8 @@ namespace DorfGen.EditorTools
             colors.highlightedColor = new Color(0.93f, 0.93f, 0.93f, 1f);
             colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
             colors.selectedColor = Color.white;
+            // Gesperrt graut eine CanvasGroup die ganze Zeile aus, nicht nur die Schiene.
+            colors.disabledColor = Color.white;
             colors.fadeDuration = 0.12f;
             toggle.colors = colors;
             toggle.isOn = false;

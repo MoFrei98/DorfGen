@@ -19,9 +19,10 @@ die Bildmitte.
 
 Ob die Modelle ihre Karten vorgeneriert aus Ordnern oder live von einem Server
 liefern, wählt im Spiel der Schalter **Live-Generierung** im Kartenpanel. Beim
-Start und bei jedem Modellwechsel prüft das Spiel kurz die Statusseite des
-Servers (höchstens 2 s): Antwortet der Server des gewählten Modells, steht der
-Schalter an, sonst aus. Kartenordner, Server-Adressen und Zeitlimit stehen im
+Start, bei jedem Modellwechsel und danach alle 3 s prüft das Spiel kurz die
+Statusseite des Servers (höchstens 2 s): Antwortet der Server des gewählten
+Modells, steht der Schalter an, sonst aus. Ein Server darf also auch erst nach
+dem Spiel starten. Kartenordner, Server-Adressen und Zeitlimit stehen im
 Asset `Assets/Settings/Kartenquelle.asset`. Das Asset liegt außerhalb der Szene
 und übersteht deshalb den Neuaufbau der Szenen.
 
@@ -109,9 +110,10 @@ in `HttpCardSource.cs` mitziehen.
 Darunter listet `card-server` je Kartenart eine eingerückte Zeile, etwa
 `  wiese: wiese`, ohne passende Klasse `  haus: kein Modell`. Kartenarten, die
 fehlen oder „kein Modell“ haben, kennzeichnet das Panel im Live-Modus mit „nur
-vorgeneriert“ und legt sie vorgeneriert. Das Spiel liest die Liste beim Start und
-bei jedem Modellwechsel. Server ohne diese Zeilen, etwa der Beispielserver,
-werden nicht eingeschränkt.
+vorgeneriert“ und legt sie vorgeneriert. Das Spiel liest die Liste beim Start,
+bei jedem Modellwechsel und danach alle 3 s. Ein Neustart mit einem Lauf, der
+Haus kennt, kommt also ohne Modellwechsel an. Server ohne diese Zeilen, etwa der
+Beispielserver, werden nicht eingeschränkt.
 
 Hält ein Server später beide Modelle, reicht es, die beiden Adressen im Asset
 **Kartenquelle** auf denselben Server zu setzen, etwa
@@ -120,7 +122,8 @@ Hält ein Server später beide Modelle, reicht es, die beiden Adressen im Asset
 
 Zum Ausprobieren ohne Modell gibt es einen Beispielserver. Er liefert nach einer
 Sekunde Wartezeit ein vorgeneriertes Bild des Modells, wählt den Port passend
-dazu und hat dieselbe Statusseite wie `card-server`:
+dazu und hat dieselbe Statusseite wie `card-server`. Nachbarn nimmt er per
+`POST` an, nutzt sie aber nicht (`X-Neighbor-Mode: ignored`):
 
 ```
 python Tools/card_server_example.py --model lora
@@ -128,3 +131,32 @@ python Tools/card_server_example.py --model gan
 ```
 
 Für den echten Generator ersetzt du darin nur `generate_card()`.
+
+### Nachbarn: nur LoRA
+
+Steht im Panel **An Nachbarn anpassen** an (nur bei LoRA live), schickt das
+Spiel die Bilder der angrenzenden Karten mit. Statt `GET` geht dann ein `POST`
+an dieselbe Adresse:
+
+```
+POST http://127.0.0.1:8000/generate
+Content-Type: application/json
+
+{"type": "wald", "neighbors": {"e": "<PNG base64>", "nw": "<PNG base64>"}}
+```
+
+- **Richtungen:** `e`, `ne`, `nw`, `w`, `sw`, `se`, gegen den Uhrzeigersinn ab
+  rechts, Norden oben (`HexDirection.cs`, in SpriteGenLM `DIRECTIONS` in
+  `neighbors.py`). Nur belegte Zellen, jede höchstens einmal.
+- **Bilder:** je Nachbar genau die Bytes, aus denen seine Karte entstand, also
+  PNG oder JPG wie geliefert. Karten, die noch laden, und die Startkarte fehlen.
+  Liegt daneben keine fertige Karte, bleibt es beim `GET`.
+- **Antwort:** das Bild wie beim `GET`, dazu die Köpfe `X-Neighbor-Mode`
+  (`inpaint`: angepasst, `ignored`: angekommen, aber nicht genutzt, `none`) und
+  `X-Neighbors` mit den Richtungen, die ankamen. Daraus schreibt das Spiel
+  „an 2 Nachbarn angepasst“ bzw. „Der Server hat die Nachbarn nicht genutzt“.
+- **Ältere Server:** Antwortet ein Server auf `POST` mit 405 oder 501, nennt das
+  Panel, dass er keine Nachbarn annimmt.
+
+`card-server` malt die Karte beim LoRA in die Ränder der Nachbarn hinein
+(Inpainting). Das GAN kann das nicht, im Spiel ist der Schalter dort ausgegraut.

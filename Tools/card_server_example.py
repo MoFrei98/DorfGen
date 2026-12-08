@@ -7,12 +7,21 @@ Dieser Server liefert zum Testen zufaellig eines der vorgenerierten Bilder des
 Modells - den echten Generator haengst du in generate_card() ein, der Rest kann
 so bleiben.
 
+Steht im Spiel "An Nachbarn anpassen" an (nur LoRA), kommt die Anfrage als
+POST /generate mit JSON: {"type": "wald", "neighbors": {"e": "<PNG base64>", ...}},
+Richtungen e, ne, nw, w, sw, se. Dieser Server nimmt sie an, nutzt die Nachbarn
+aber nicht und sagt das im Antwortkopf X-Neighbor-Mode: ignored. card-server aus
+SpriteGenLM malt die Karte beim LoRA in die Raender der Nachbarn hinein (inpaint).
+
     python Tools/card_server_example.py [--model lora|gan] [--port <port>] [--delay 1.0] [--cards <ordner>]
 
 Nur Python-Standardbibliothek, keine Installation noetig.
 """
 
 import argparse
+import base64
+import binascii
+import json
 import random
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,6 +29,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 CARD_TYPES = ("wiese", "wald", "feld", "haus")
+DIRECTIONS = ("e", "ne", "nw", "w", "sw", "se")  # wie HexDirection.cs im Spiel
+MAX_BODY = 32 * 1024 * 1024  # sechs Nachbarn als PNG, auch bei grossen Karten weit darunter
 MODEL_PORTS = {"lora": 8000, "gan": 8001}  # wie die Adressen am Objekt Kartenquelle
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 DEFAULT_CARDS_DIR = Path(__file__).resolve().parent.parent / "Assets" / "StreamingAssets" / "Cards"
@@ -60,7 +71,34 @@ class CardRequestHandler(BaseHTTPRequestHandler):
             self._send_text(404, "Unbekannter Pfad - erwartet wird /generate?type=<kartenart>")
             return
 
-        card_type = parse_qs(url.query).get("type", [""])[0]
+        self._send_card(parse_qs(url.query).get("type", [""])[0], {})
+
+    def do_POST(self):
+        """Karte mit den Bildern der Nachbarzellen, wie card-server aus SpriteGenLM."""
+        if urlparse(self.path).path != "/generate":
+            self._send_text(404, "Unbekannter Pfad - erwartet wird POST /generate")
+            return
+
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            self._send_text(413, f"Anfrage zu gross ({length} Bytes)")
+            return
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+            neighbors = {direction: base64.b64decode(text, validate=True)
+                         for direction, text in (body.get("neighbors") or {}).items()}
+        except (ValueError, AttributeError, TypeError, binascii.Error) as error:
+            self._send_text(400, f"Anfrage ist kein gueltiges JSON mit PNG-Nachbarn: {error}")
+            return
+
+        unknown = sorted(set(neighbors) - set(DIRECTIONS))
+        if unknown:
+            self._send_text(400, f"Unbekannte Richtung {', '.join(unknown)}, erlaubt: {', '.join(DIRECTIONS)}")
+            return
+
+        self._send_card(str(body.get("type") or ""), neighbors)
+
+    def _send_card(self, card_type: str, neighbors: dict[str, bytes]):
         if card_type not in CARD_TYPES:
             self._send_text(400, f"Unbekannte Kartenart '{card_type}', erlaubt: {', '.join(CARD_TYPES)}")
             return
@@ -72,9 +110,17 @@ class CardRequestHandler(BaseHTTPRequestHandler):
             self._send_text(500, f"Generierung fehlgeschlagen: {error}")
             return
 
+        # Die Nachbarn kommen an, dieser Server nutzt sie aber nicht. Das Spiel zeigt
+        # dann "Der Server hat die Nachbarn nicht genutzt".
+        arrived = [direction for direction in DIRECTIONS if direction in neighbors]
+        if arrived:
+            print(f"{card_type}: Nachbarn {','.join(arrived)} angekommen, nicht genutzt")
+
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Neighbor-Mode", "ignored" if arrived else "none")
+        self.send_header("X-Neighbors", ",".join(arrived))
         self.end_headers()
         self.wfile.write(data)
 

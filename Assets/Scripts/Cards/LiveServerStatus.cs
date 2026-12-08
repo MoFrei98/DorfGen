@@ -26,5 +26,19 @@ namespace DorfGen.Cards
         public IReadOnlyCollection<string> CardTypes { get; }
 
         public bool Offers(CardType type) => CardTypes == null || CardTypes.Contains(type.Id());
+
+        /// <summary>
+        /// Gleich erreichbar und dieselben Kartenarten? Die laufende Pruefung meldet
+        /// nur Aenderungen, etwa einen Server, der mit einem anderen Lauf neu gestartet wurde.
+        /// </summary>
+        public bool SameAs(LiveServerStatus other)
+        {
+            if (Reachable != other.Reachable)
+                return false;
+            if (CardTypes == null || other.CardTypes == null)
+                return CardTypes == null && other.CardTypes == null;
+
+            return CardTypes.Count == other.CardTypes.Count && CardTypes.All(other.CardTypes.Contains);
+        }
     }
 }

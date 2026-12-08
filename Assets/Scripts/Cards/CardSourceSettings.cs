@@ -23,7 +23,8 @@ namespace DorfGen.Cards
         [SerializeField] string pregeneratedFolder = "Cards";
 
         [Header("Live")]
-        [Tooltip("Server mit dem LoRA-Modell: card-server --run <lauf>. Unity haengt ?type=<kartenart> an.")]
+        [Tooltip("Server mit dem LoRA-Modell: card-server --run <lauf>. Unity haengt ?type=<kartenart> an, " +
+                 "mit 'An Nachbarn anpassen' geht ein POST mit den Nachbarkarten an dieselbe Adresse.")]
         [SerializeField] string loraEndpoint = "http://127.0.0.1:8000/generate";
 
         [Tooltip("Server mit dem GAN: card-server --run <lauf> --port 8001. Unity haengt ?type=<kartenart> an.")]

@@ -48,6 +48,12 @@ namespace DorfGen.Playfield
                  "die rechte Taste nur das Spielfeld.")]
         [SerializeField, Min(0f)] float removeClickTolerance = 6f;
 
+        [Header("Server")]
+        [Tooltip("So oft (in Sekunden) fragt das Spiel nach, ob der Server des gewaehlten Modells " +
+                 "antwortet und welche Kartenarten er kann. So kommt ein Server an, der erst nach " +
+                 "der Szene startet oder mit einem anderen Lauf neu gestartet wird.")]
+        [SerializeField, Min(1f)] float serverCheckInterval = 3f;
+
         PlayfieldState state;
         Camera cam;
         Vector3Int? hoveredCell;
@@ -86,8 +92,12 @@ namespace DorfGen.Playfield
         // sonst setzte eine fertig geladene Karte das Feld spaeter wieder.
         readonly Dictionary<Vector3Int, PendingCard> loading = new();
 
-        // Laufende Pruefung, ob der Server des gewaehlten Modells antwortet.
+        // Laufende Pruefung nach einem Modellwechsel, ob der Server des Modells antwortet.
         CancellationTokenSource serverCheck;
+
+        // Was die letzte Pruefung ergab, und wie oft der Server seitdem nicht antwortete.
+        LiveServerStatus lastServer;
+        int missedServerChecks;
 
         // Seit dem letzten Modellwechsel von Hand umgelegt? Dann stellt die Pruefung
         // den Schalter nicht mehr, meldet aber weiter, welche Kartenarten live gehen.
@@ -115,6 +125,7 @@ namespace DorfGen.Playfield
             panel.ModelChanged += OnModelChanged;
             panel.SourceChangedByUser += OnSourceChangedByUser;
             _ = FollowServerAsync(panel.SelectedModel);
+            _ = WatchServerAsync();
 
             Debug.Log("[DorfGen] Spielfeld erstellt.");
         }
@@ -152,7 +163,10 @@ namespace DorfGen.Playfield
                 // das Panel kuendigt es an der Kartenart mit "nur vorgeneriert" an.
                 var type = panel.SelectedType;
                 var source = panel.IsLive(type) ? CardSourceMode.Live : CardSourceMode.Pregenerated;
-                _ = PlaceCardAsync(cell.Value, type, panel.SelectedModel, source);
+                var neighbors = source == CardSourceMode.Live && panel.UseNeighbors
+                    ? NeighborImages(cell.Value)
+                    : null;
+                _ = PlaceCardAsync(cell.Value, type, panel.SelectedModel, source, neighbors);
             }
 
             HandleRemoveClick(mouse, cell);
@@ -219,7 +233,13 @@ namespace DorfGen.Playfield
             }
         }
 
-        async Awaitable PlaceCardAsync(Vector3Int cell, CardType type, CardModel model, CardSourceMode source)
+        /// <param name="neighbors">
+        /// Bilder der angrenzenden Karten fuer das LoRA, oder null, wenn der Schalter
+        /// "An Nachbarn anpassen" nicht wirkt. Leer heisst: Schalter an, aber daneben
+        /// liegt noch keine fertige Karte.
+        /// </param>
+        async Awaitable PlaceCardAsync(Vector3Int cell, CardType type, CardModel model, CardSourceMode source,
+            IReadOnlyDictionary<HexDirection, byte[]> neighbors)
         {
             // Sofort reservieren: Waehrend die Karte laedt, ist das Feld belegt
             // und zaehlt schon als Nachbar fuer die naechste Karte.
@@ -228,7 +248,9 @@ namespace DorfGen.Playfield
             RefreshFreeCells();
 
             panel.ShowStatus(source == CardSourceMode.Live
-                ? $"{type}-Karte wird mit {model.Label()} generiert ..."
+                ? neighbors is { Count: > 0 }
+                    ? $"{type}-Karte wird mit {model.Label()} passend zu {NeighborCount(neighbors.Count, true)} generiert ..."
+                    : $"{type}-Karte wird mit {model.Label()} generiert ..."
                 : panel.SelectedSource == CardSourceMode.Live
                     ? $"{type} gibt es live noch nicht, die Karte kommt vorgeneriert ..."
                     : $"{type}-Karte von {model.Label()} wird geladen ...");
@@ -239,7 +261,7 @@ namespace DorfGen.Playfield
 
             try
             {
-                var tile = await cards.CreateTileAsync(type, model, source, cancel.Token);
+                var (tile, used) = await cards.CreateTileAsync(type, model, source, neighbors, cancel.Token);
 
                 // Kam das Entfernen genau zwischen Fertigstellung und dieser Zeile,
                 // die Karte nicht mehr setzen, sondern gleich freigeben.
@@ -250,7 +272,7 @@ namespace DorfGen.Playfield
                 }
 
                 tiles.SetTile(cell, tile);
-                panel.ShowStatus(string.Empty);
+                panel.ShowStatus(DescribeNeighbors(type, model, neighbors, used));
             }
             catch (OperationCanceledException)
             {
@@ -277,6 +299,44 @@ namespace DorfGen.Playfield
                 pending.HideSpinner();
             }
         }
+
+        /// <summary>
+        /// Bilder der fertigen Karten rund um die Zelle, je Richtung. Karten, die noch
+        /// laden, und die Startkarte aus der Szene haben kein Bild und fehlen.
+        /// </summary>
+        Dictionary<HexDirection, byte[]> NeighborImages(Vector3Int cell)
+        {
+            var images = new Dictionary<HexDirection, byte[]>();
+            foreach (HexDirection direction in Enum.GetValues(typeof(HexDirection)))
+            {
+                var tile = tiles.GetTile(PlayfieldState.Neighbor(cell, direction));
+                if (cards.TryGetImage(tile, out var image))
+                    images[direction] = image;
+            }
+
+            return images;
+        }
+
+        /// <summary>Statuszeile nach dem Legen: leer, ausser es ging um Nachbarn.</summary>
+        static string DescribeNeighbors(CardType type, CardModel model,
+            IReadOnlyDictionary<HexDirection, byte[]> sent, NeighborUse used)
+        {
+            if (sent == null)
+                return string.Empty;
+            if (sent.Count == 0)
+                return $"{type}-Karte nicht angepasst: Daneben liegt noch keine generierte Karte " +
+                       "(die Startkarte zaehlt nicht).";
+            if (used.Inpainted)
+                return $"{type}-Karte an {NeighborCount(used.Count, false)} angepasst.";
+            if (used.Ignored)
+                return $"{model.Label()}: Der Server hat die Nachbarn nicht genutzt.";
+
+            return string.Empty;
+        }
+
+        /// <summary>"einem Nachbarn" bzw. "einen Nachbarn", sonst "3 Nachbarn".</summary>
+        static string NeighborCount(int count, bool dative) =>
+            count == 1 ? (dative ? "einem Nachbarn" : "einen Nachbarn") : $"{count} Nachbarn";
 
         LoadingSpinner ShowSpinner(Vector3Int cell)
         {
@@ -391,10 +451,7 @@ namespace DorfGen.Playfield
                 if (check.IsCancellationRequested)
                     return;
 
-                panel.SetLiveServer(server);
-                if (!sourceSetByUser)
-                    panel.SetSource(server.Reachable ? CardSourceMode.Live : CardSourceMode.Pregenerated);
-                panel.ShowStatus(DescribeServer(model, server));
+                ApplyServer(model, server);
             }
             catch (OperationCanceledException)
             {
@@ -407,10 +464,77 @@ namespace DorfGen.Playfield
             }
         }
 
-        static string DescribeServer(CardModel model, LiveServerStatus server)
+        /// <summary>
+        /// Fragt alle paar Sekunden nach, ob der Server des gewaehlten Modells antwortet
+        /// und welche Kartenarten er kann. Ohne das bliebe der Stand vom Start oder vom
+        /// letzten Modellwechsel stehen: Ein spaeter gestarteter Server bliebe aus, und
+        /// nach dem Neustart mit einem Lauf, der Haus kennt, stuende unter Haus weiter
+        /// "nur vorgeneriert". Gemeldet wird nur, was sich aendert.
+        /// </summary>
+        async Awaitable WatchServerAsync()
+        {
+            var token = destroyCancellationToken;
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    await Awaitable.WaitForSecondsAsync(serverCheckInterval, token);
+
+                    // Nach einem Modellwechsel prueft FollowServerAsync. Und solange Karten
+                    // laden, nicht dazwischenfragen: Ein Server, der gerade rechnet, kann die
+                    // kurze Frist der Pruefung verpassen und schiene dann weg.
+                    if (serverCheck != null || loading.Count > 0)
+                        continue;
+
+                    var model = panel.SelectedModel;
+                    var server = await cards.ProbeLiveAsync(model, token);
+                    if (serverCheck != null || model != panel.SelectedModel)
+                        continue;
+
+                    if (server.Reachable)
+                    {
+                        missedServerChecks = 0;
+                    }
+                    else if (lastServer.Reachable && ++missedServerChecks < 2)
+                    {
+                        // Einmal keine Antwort reicht nicht, um Live abzuschalten.
+                        continue;
+                    }
+
+                    if (!server.SameAs(lastServer))
+                        ApplyServer(model, server);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Szene wird verlassen.
+            }
+        }
+
+        /// <summary>
+        /// Uebernimmt das Ergebnis einer Pruefung: Kennzeichnung der Kartenarten, den
+        /// Schalter (solange ihn niemand von Hand umgelegt hat) und die Statuszeile.
+        /// </summary>
+        void ApplyServer(CardModel model, LiveServerStatus server)
+        {
+            lastServer = server;
+            missedServerChecks = 0;
+
+            panel.SetLiveServer(server);
+            if (!sourceSetByUser)
+                panel.SetSource(server.Reachable ? CardSourceMode.Live : CardSourceMode.Pregenerated);
+            panel.ShowStatus(DescribeServer(model, server, panel.SelectedSource));
+        }
+
+        static string DescribeServer(CardModel model, LiveServerStatus server, CardSourceMode source)
         {
             if (!server.Reachable)
-                return $"{model.Label()}: kein Server, Karten kommen aus dem Ordner.";
+                return source == CardSourceMode.Live
+                    ? $"{model.Label()}: kein Server erreichbar."
+                    : $"{model.Label()}: kein Server, Karten kommen aus dem Ordner.";
+
+            if (source != CardSourceMode.Live)
+                return $"{model.Label()}: Server erreichbar, Live-Generierung ist aus.";
 
             var missing = Enum.GetValues(typeof(CardType)).Cast<CardType>()
                 .Where(type => !server.Offers(type))

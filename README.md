@@ -16,8 +16,9 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 3. **Karte legen:** Links im Panel wählst du oben das Modell, LoRA-Diffusion oder GAN-Baseline, und
    darunter die Kartenart. So lassen sich beide Ansätze direkt nebeneinander legen. Ganz unten
    wählt der Schalter „Live-Generierung“, ob die Karte vorgeneriert aus dem Ordner kommt oder live
-   vom Server, darunter steht der Status. Ein Klick auf ein freies Feld legt dort eine Karte dieser Art aus dem gewählten Modell
-   ab. Neue Karten müssen an eine vorhandene grenzen, jede Wabe hat sechs Nachbarn. Freie Felder
+   vom Server. Bei LoRA live passt „An Nachbarn anpassen“ die neue Karte an die angrenzenden Karten
+   an, darunter steht der Status. Ein Klick auf ein freies Feld legt dort eine Karte dieser Art aus
+   dem gewählten Modell ab. Neue Karten müssen an eine vorhandene grenzen, jede Wabe hat sechs Nachbarn. Freie Felder
    sind als Umriss markiert.
 4. **Entfernen und neu anfangen:** Ein Rechtsklick entfernt eine Karte, auch eine, die gerade noch
    lädt. „Alles zurücksetzen“ im Panel stellt nach einer Rückfrage den Anfang wieder her:
@@ -34,7 +35,8 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 | Rechtsklick auf eine Karte | Karte entfernen |
 | Rechte oder mittlere Maustaste ziehen | Spielfeld verschieben. Erst ab ein paar Pixeln Bewegung, darunter zählt es als Rechtsklick |
 | Mausrad | zum Mauszeiger hin zoomen |
-| Schalter „Live-Generierung“ im Panel | aus: vorgenerierte Karten, an: live vom Server des Modells. Steht von selbst an, wenn der Server antwortet |
+| Schalter „Live-Generierung“ im Panel | aus: vorgenerierte Karten, an: live vom Server des Modells. Steht von selbst an, wenn der Server antwortet, auch wenn er erst nach dem Spiel startet |
+| Schalter „An Nachbarn anpassen“ im Panel | nur LoRA-Diffusion und live: Die Bilder der angrenzenden Karten gehen mit, das LoRA malt die neue Karte in deren Ränder hinein. Steht zu Beginn aus |
 | „Alles zurücksetzen“ im Panel | zweimal klicken: alle gelegten Karten entfernen, Startkarte und Ansicht wie zu Beginn |
 | Mauszeiger über einer Karte | Karte wird aufgehellt, auf freien Feldern erscheint eine Vorschau |
 | Esc im Spielfeld | Pausemenü mit „Weiter“ und „Zum Hauptmenü“, ein zweites Esc setzt fort |
@@ -55,18 +57,22 @@ Die Kartenarten entsprechen den Klassen der Modelle laut Forschungsdesign (Entsc
 Kennungen sind dieselben wie in SpriteGenLM (`configs/game.yaml`).
 
 Live liefert `card-server` aus SpriteGenLM Haus seit dem 19.11.2026 (`haus` in `configs/game.yaml`),
-sofern der Lauf die Klasse kennt: ab `gan-sdxl-001` und `lora-sdxl-001`. Ältere Läufe kennen Haus nicht.
+sofern der Lauf die Klasse kennt: ab `gan-sdxl-001` und `lora-sdxl-001`. Mit beiden Läufen ist
+am 07.12.2026 im Spiel geprüft, dass Häuser live ankommen. Ältere Läufe kennen Haus nicht.
 Das liest das Spiel aus der Statusseite des Servers und schreibt im Live-Modus „nur vorgeneriert“ unter
-Haus; ein Klick legt dann eine vorgenerierte Haus-Karte. Vorgeneriert liegen für Haus Platzhalter, bis
-`export-cards` echte Karten ablegt.
+Haus; ein Klick legt dann eine vorgenerierte Haus-Karte. Das Spiel fragt alle 3 s nach, ein Neustart
+mit einem Lauf, der Haus kennt, kommt also ohne Modellwechsel an. Vorgeneriert liegen für alle
+Kartenarten noch Platzhalter, bis `export-cards` echte Karten ablegt.
 
 ## Modelle und Kartenquellen
 
 Im Panel wählst du das Modell und mit dem Schalter **Live-Generierung**, woher es seine Karten
-bekommt: aus heißt vorgeneriert, an heißt live. Beim Start und bei jedem Modellwechsel fragt das
-Spiel kurz den Server des gewählten Modells an (höchstens 2 s). Antwortet er, steht der Schalter an,
-sonst aus. Danach kannst du ihn von Hand umlegen, das gilt bis zum nächsten Modellwechsel. Ein
-Server, der gerade noch sein Modell lädt, zählt als nicht erreichbar.
+bekommt: aus heißt vorgeneriert, an heißt live. Beim Start, bei jedem Modellwechsel und danach alle
+3 s fragt das Spiel kurz den Server des gewählten Modells an (höchstens 2 s). Antwortet er, steht der
+Schalter an, sonst aus. Ein Server, der erst nach dem Spiel startet, kommt so von selbst an. Von Hand
+umgelegt gilt der Schalter bis zum nächsten Modellwechsel. Ein Server, der gerade noch sein Modell
+lädt, zählt als nicht erreichbar, und erst zwei ausbleibende Antworten in Folge schalten Live ab.
+Solange Karten laden, fragt das Spiel nicht nach.
 
 Kartenordner, Server-Adressen und Zeitlimit stehen im Asset `Assets/Settings/Kartenquelle.asset`.
 Es liegt bewusst außerhalb der Szene und übersteht deshalb den Neuaufbau.
@@ -100,6 +106,20 @@ Solange keine echten Karten da sind, liegen in den Ordnern Platzhalter (`platzha
 Abzeichen oben in der Wabe zeigt das Modell: blau für LoRA, terrakotta für GAN.
 Schnittstelle, Ordnerstruktur und einen Beispielserver ohne Abhängigkeiten beschreibt
 [Tools/README.md](Tools/README.md).
+
+### An Nachbarn anpassen (nur LoRA)
+
+Mit dem Schalter **An Nachbarn anpassen** schickt das Spiel bei LoRA live die Bilder der angrenzenden
+Karten mit: `POST <server>` mit JSON `{"type": "wald", "neighbors": {"e": "<PNG base64>", …}}`,
+Richtungen `e`, `ne`, `nw`, `w`, `sw`, `se` mit Norden oben. `card-server` malt die neue Karte dann in
+die Ränder der Nachbarn hinein (Inpainting, Entscheidung in SpriteGenLM vom 07.12.2026). Je Nachbar
+geht genau das Bild mit, aus dem seine Karte entstand. Karten, die noch laden, und die Startkarte haben
+keins und fehlen. Der Status nennt danach, an wie viele Nachbarn die Karte angepasst ist, gelesen aus
+den Antwortköpfen `X-Neighbor-Mode` und `X-Neighbors`.
+
+Der Schalter steht zu Beginn aus, damit LoRA- und GAN-Karten unter denselben Bedingungen entstehen.
+Bei GAN und bei vorgenerierten Karten ist er ausgegraut, darunter steht, warum: Das GAN kann die
+Nachbarn nicht nutzen.
 
 ## Einrichtung
 

@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using DorfGen.Playfield;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -10,7 +13,8 @@ namespace DorfGen.Cards
     /// <summary>
     /// Live-Karten von einem lokalen Python-Server, passend zu card-server aus
     /// SpriteGenLM: <c>GET &lt;endpoint&gt;?type=wiese</c> muss mit einem PNG oder JPG
-    /// antworten. Ein lauffaehiges Beispiel ohne Modell liegt unter
+    /// antworten. Mit Nachbarkarten geht die Anfrage als <c>POST</c> mit JSON an
+    /// dieselbe Adresse. Ein lauffaehiges Beispiel ohne Modell liegt unter
     /// <c>Tools/card_server_example.py</c>.
     /// </summary>
     /// <remarks>
@@ -83,15 +87,27 @@ namespace DorfGen.Cards
 
         public async Awaitable<byte[]> LoadAsync(CardType type, CancellationToken cancellationToken)
         {
+            var (image, _) = await GenerateAsync(type, null, cancellationToken);
+            return image;
+        }
+
+        /// <summary>
+        /// Holt eine Karte vom Server. Mit <paramref name="neighbors"/> gehen die Bilder
+        /// der angrenzenden Karten mit (<c>POST</c>, JSON wie in <see cref="BuildRequestBody"/>),
+        /// damit das LoRA die neue Karte in deren Raender hineinmalt. Ohne Nachbarn
+        /// bleibt es beim <c>GET</c> - so geht es auch mit Servern, die kein POST kennen.
+        /// </summary>
+        /// <exception cref="CardSourceException">Wenn der Server kein Bild liefert.</exception>
+        public async Awaitable<(byte[] Image, NeighborUse Neighbors)> GenerateAsync(CardType type,
+            IReadOnlyDictionary<HexDirection, byte[]> neighbors, CancellationToken cancellationToken)
+        {
             if (configError != null)
                 throw new CardSourceException(configError);
 
             await CheckServerAsync(cancellationToken);
 
-            char separator = endpoint.Contains('?') ? '&' : '?';
-            string url = $"{endpoint}{separator}type={UnityWebRequest.EscapeURL(type.Id())}";
-
-            using var request = UnityWebRequest.Get(url);
+            int sent = CountImages(neighbors);
+            using var request = sent > 0 ? NeighborRequest(type, neighbors) : TypeRequest(type);
             request.timeout = timeoutSeconds;
             await SendAsync(request, cancellationToken);
 
@@ -100,6 +116,12 @@ namespace DorfGen.Cards
 
             if (request.result != UnityWebRequest.Result.Success)
             {
+                // http.server antwortet ohne do_POST mit 501: card-server vor dem 07.12.2026.
+                if (sent > 0 && request.responseCode is 405 or 501)
+                    throw new CardSourceException(
+                        $"Server auf Port {port} nimmt keine Nachbarn an (Fehler {request.responseCode}). " +
+                        "card-server aus SpriteGenLM aktualisieren oder 'An Nachbarn anpassen' ausschalten.");
+
                 string body = request.downloadHandler.text ?? string.Empty;
                 if (body.Length > MaxErrorBodyLength)
                     body = body.Substring(0, MaxErrorBodyLength) + "...";
@@ -111,8 +133,56 @@ namespace DorfGen.Cards
             if (data == null || data.Length == 0)
                 throw new CardSourceException("Server hat ein leeres Bild geliefert.");
 
-            return data;
+            var use = NeighborUse.FromHeaders(request.GetResponseHeader("X-Neighbor-Mode"),
+                request.GetResponseHeader("X-Neighbors"), sent);
+            return (data, use);
         }
+
+        UnityWebRequest TypeRequest(CardType type)
+        {
+            char separator = endpoint.Contains('?') ? '&' : '?';
+            return UnityWebRequest.Get($"{endpoint}{separator}type={UnityWebRequest.EscapeURL(type.Id())}");
+        }
+
+        UnityWebRequest NeighborRequest(CardType type, IReadOnlyDictionary<HexDirection, byte[]> neighbors)
+        {
+            var body = Encoding.UTF8.GetBytes(BuildRequestBody(type, neighbors));
+            var request = new UnityWebRequest(endpoint, UnityWebRequest.kHttpVerbPOST,
+                new DownloadHandlerBuffer(), new UploadHandlerRaw(body));
+            request.SetRequestHeader("Content-Type", "application/json");
+            return request;
+        }
+
+        /// <summary>
+        /// Rumpf fuer <c>POST /generate</c> wie in server.py von SpriteGenLM:
+        /// <c>{"type":"wald","neighbors":{"e":"&lt;PNG base64&gt;","nw":"..."}}</c>. Je Richtung
+        /// die Bytes, aus denen die Nachbarkarte entstand - PNG oder JPG, card-server
+        /// schneidet daraus wie das Spiel die groesste Wabe. Leere Eintraege fehlen.
+        /// </summary>
+        public static string BuildRequestBody(CardType type, IReadOnlyDictionary<HexDirection, byte[]> neighbors)
+        {
+            var json = new StringBuilder();
+            json.Append("{\"type\":\"").Append(type.Id()).Append("\",\"neighbors\":{");
+
+            bool first = true;
+            foreach (HexDirection direction in Enum.GetValues(typeof(HexDirection)))
+            {
+                if (neighbors == null || !neighbors.TryGetValue(direction, out var image) || image is not { Length: > 0 })
+                    continue;
+
+                if (!first)
+                    json.Append(',');
+                first = false;
+
+                json.Append('"').Append(direction.Id()).Append("\":\"")
+                    .Append(Convert.ToBase64String(image)).Append('"');
+            }
+
+            return json.Append("}}").ToString();
+        }
+
+        static int CountImages(IReadOnlyDictionary<HexDirection, byte[]> neighbors) =>
+            neighbors?.Values.Count(image => image is { Length: > 0 }) ?? 0;
 
         /// <summary>
         /// Antwortet auf diesem Port ein Server mit dem erwarteten Modell, und welche

@@ -17,7 +17,8 @@ namespace DorfGen.Playfield
     /// </remarks>
     public sealed class PlayfieldState
     {
-        // Je Zeilenart: rechts, oben rechts, oben links, links, unten links, unten rechts.
+        // Je Zeilenart: rechts, oben rechts, oben links, links, unten links, unten rechts -
+        // in der Reihenfolge von HexDirection.
         static readonly Vector3Int[] EvenRowOffsets =
         {
             new(1, 0, 0), new(0, 1, 0), new(-1, 1, 0),
@@ -74,9 +75,15 @@ namespace DorfGen.Playfield
 
         public static IEnumerable<Vector3Int> Neighbors(Vector3Int cell)
         {
-            // Bitweise statt "% 2": -1 % 2 ist in C# -1, -1 & 1 dagegen 1.
-            var offsets = (cell.y & 1) == 0 ? EvenRowOffsets : OddRowOffsets;
+            var offsets = OffsetsFor(cell);
             return offsets.Select(offset => cell + offset);
         }
+
+        /// <summary>Die Nachbarzelle in einer bestimmten Richtung.</summary>
+        public static Vector3Int Neighbor(Vector3Int cell, HexDirection direction) =>
+            cell + OffsetsFor(cell)[(int)direction];
+
+        // Bitweise statt "% 2": -1 % 2 ist in C# -1, -1 & 1 dagegen 1.
+        static Vector3Int[] OffsetsFor(Vector3Int cell) => (cell.y & 1) == 0 ? EvenRowOffsets : OddRowOffsets;
     }
 }
