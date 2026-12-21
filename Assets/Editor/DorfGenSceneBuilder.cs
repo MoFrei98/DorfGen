@@ -305,12 +305,18 @@ namespace DorfGen.EditorTools
             var root = (RectTransform)canvas.transform;
 
             var panel = CreateCardPanel(root);
-            var controller = CreateBoard(cards, panel);
+            var controller = CreateBoard(cards, panel, cameraControl);
 
             // "Alles zurücksetzen" räumt das Spielfeld ab und holt die Ansicht zurück.
             var reset = panel.GetComponentInChildren<ConfirmButton>();
             UnityEventTools.AddPersistentListener(reset.OnConfirmed, controller.ResetPlayfield);
             UnityEventTools.AddPersistentListener(reset.OnConfirmed, cameraControl.ResetView);
+
+            var files = panel.transform.Find("Spielfeld_Datei");
+            UnityEventTools.AddPersistentListener(files.Find("Button_Speichern").GetComponent<Button>().onClick,
+                controller.SavePlayfield);
+            UnityEventTools.AddPersistentListener(files.Find("Button_Laden").GetComponent<Button>().onClick,
+                controller.LoadPlayfield);
 
             var hint = NewText("Hinweis", root,
                 "Linksklick: Karte legen · Rechtsklick: Karte entfernen · Rechts oder Mitte ziehen: verschieben · " +
@@ -330,9 +336,8 @@ namespace DorfGen.EditorTools
             EditorSceneManager.SaveScene(scene, PlayfieldPath);
         }
 
-        static PlayfieldController CreateBoard(CardGenerator cards, CardPanel panel)
+        static PlayfieldController CreateBoard(CardGenerator cards, CardPanel panel, PlayfieldCamera view)
         {
-            var startTile = CreateTileAsset("tile_placeholder", tileFill, DorfGenPalette.Moss);
             var freeCellTile = CreateTileAsset("tile_free_cell", tileOutline,
                 DorfGenPalette.WithAlpha(DorfGenPalette.Moss, 0.5f));
             var hoverTile = CreateTileAsset("tile_hover", tileFill, new Color(1f, 1f, 1f, 0.3f));
@@ -340,8 +345,8 @@ namespace DorfGen.EditorTools
                 DorfGenPalette.WithAlpha(DorfGenPalette.Moss, 0.4f));
 
             // Lückenlose Waben mit Spitze oben ("Hexagon Point Top"). Der
-            // Mittelpunkt von Zelle (0,0) liegt im Ursprung - die Startkachel
-            // sitzt damit ohne Versatz in der Bildmitte.
+            // Mittelpunkt von Zelle (0,0) liegt im Ursprung, also in der Bildmitte.
+            // Das Spielfeld beginnt leer, die erste Karte darf überall liegen.
             var go = new GameObject("Spielfeld", typeof(Grid));
             var grid = go.GetComponent<Grid>();
             grid.cellLayout = GridLayout.CellLayout.Hexagon;
@@ -359,14 +364,9 @@ namespace DorfGen.EditorTools
 
             var controller = go.AddComponent<PlayfieldController>();
             Wire(controller, ("tiles", tiles), ("freeCells", freeCells), ("hover", hover),
-                ("cards", cards), ("panel", panel),
+                ("cards", cards), ("panel", panel), ("view", view),
                 ("freeCellTile", freeCellTile), ("hoverTile", hoverTile), ("previewTile", previewTile),
                 ("spinnerTemplate", spinner));
-
-            // Startaufstellung direkt in die Szene malen, damit das Spielfeld schon
-            // im Editor sichtbar ist. Zur Laufzeit liest der Controller sie wieder aus.
-            tiles.SetTile(Vector3Int.zero, startTile);
-            controller.CreatePlayfield();
 
             return controller;
         }
@@ -401,9 +401,10 @@ namespace DorfGen.EditorTools
             outline.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
 
             // Oben das Modell - der Vergleich, um den es geht, im GDD ebenfalls oben.
-            // Darunter die Kartenart fuer den naechsten Klick und, abgesetzt, die einzige
-            // zerstoererische Aktion. Ganz unten die Quelle mit der Rueckmeldung dazu:
-            // Live-Lampe und Status gehoeren zum Schalter direkt darueber.
+            // Darunter die Kartenart fuer den naechsten Klick und, abgesetzt, was das ganze
+            // Spielfeld betrifft: Speichern, Laden, Zuruecksetzen. Ganz unten die Quelle mit
+            // der Rueckmeldung dazu: Live-Lampe und Status gehoeren zum Schalter direkt
+            // darueber. In der Statuszeile melden sich auch Speichern und Laden.
             AddHeading(rect, "Überschrift_Modell", "Modell");
             var models = CreateToggleGroup(rect, "Modelle");
             CreateToggle(models, "Toggle_LoRA", CardModel.Lora.Label(), true);
@@ -420,7 +421,20 @@ namespace DorfGen.EditorTools
             var feld = CreateToggle(types, "Toggle_Feld", "Feld", false);
             var haus = CreateToggle(types, "Toggle_Haus", "Haus", false);
 
-            AddDivider(rect, "Trenner_Zuruecksetzen");
+            AddDivider(rect, "Trenner_Spielfeld");
+
+            // Spielfeld als JSON samt Kartenbildern sichern und wieder laden, ueber den
+            // Dateidialog von Windows. Verdrahtet wird ebenfalls in BuildPlayfield.
+            var files = NewRect("Spielfeld_Datei", rect);
+            AddLayout(files, -1f, 52f);
+            var filesLayout = files.gameObject.AddComponent<HorizontalLayoutGroup>();
+            filesLayout.spacing = 12f;
+            filesLayout.childControlWidth = true;
+            filesLayout.childControlHeight = true;
+            filesLayout.childForceExpandWidth = true;
+            filesLayout.childForceExpandHeight = true;
+            CreateSecondaryButton(files, "Button_Speichern", "Speichern", -1f, 52f, 22f);
+            CreateSecondaryButton(files, "Button_Laden", "Laden", -1f, 52f, 22f);
 
             // Zweistufig: Der erste Klick fragt nach, erst der zweite setzt zurueck.
             // Verdrahtet wird in BuildPlayfield, wenn Spielfeld und Kamera stehen.

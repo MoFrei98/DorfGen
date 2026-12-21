@@ -11,19 +11,22 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 ## Spielablauf
 
 1. **Hauptmenü:** „Starten“ öffnet das Spielfeld, „Beenden“ schließt die Anwendung.
-2. **Spielfeld:** Die Karten liegen als Sechsecke mit Spitze oben ohne Fugen aneinander. In der
-   Mitte liegt eine Startkarte.
+2. **Spielfeld:** Die Karten liegen als Sechsecke mit Spitze oben ohne Fugen aneinander. Das
+   Spielfeld beginnt leer: Die erste Karte legst du, wo du willst.
 3. **Karte legen:** Links im Panel wählst du oben das Modell, LoRA-Diffusion oder GAN-Baseline, und
    darunter die Kartenart. So lassen sich beide Ansätze direkt nebeneinander legen. Ganz unten
    wählt der Schalter „Live-Generierung“, ob die Karte vorgeneriert aus dem Ordner kommt oder live
    vom Server. Bei LoRA live passt „An Nachbarn anpassen“ die neue Karte an die angrenzenden Karten
    an, darunter steht der Status. Ein Klick auf ein freies Feld legt dort eine Karte dieser Art aus
-   dem gewählten Modell ab. Neue Karten müssen an eine vorhandene grenzen, jede Wabe hat sechs Nachbarn. Freie Felder
-   sind als Umriss markiert.
+   dem gewählten Modell ab. Jede weitere Karte muss an eine vorhandene grenzen, jede Wabe hat sechs
+   Nachbarn. Freie Felder sind als Umriss markiert.
 4. **Entfernen und neu anfangen:** Ein Rechtsklick entfernt eine Karte, auch eine, die gerade noch
-   lädt. „Alles zurücksetzen“ im Panel stellt nach einer Rückfrage den Anfang wieder her:
-   Startkarte in der Mitte, Ansicht zentriert. Die Auswahl im Panel bleibt.
-5. **Laden:** Solange eine Karte lädt, dreht sich auf ihrer Wabe ein Ladekreis wie im GDD-Mockup.
+   lädt. „Alles zurücksetzen“ im Panel stellt nach einer Rückfrage den Anfang wieder her: leeres
+   Spielfeld, Ansicht zentriert. Die Auswahl im Panel bleibt.
+5. **Speichern und Laden:** „Speichern“ im Panel sichert das Spielfeld als JSON-Datei, samt der
+   Bilder aller Karten und der Ansicht. „Laden“ ersetzt das Spielfeld durch den Inhalt einer solchen
+   Datei. Beide öffnen den Dateidialog von Windows.
+6. **Ladekreis:** Solange eine Karte lädt, dreht sich auf ihrer Wabe ein Ladekreis wie im GDD-Mockup.
    Schlägt das Laden fehl, wird das Feld wieder frei und der Grund steht im Panel. Ist die
    Live-Generierung an, blinkt neben dem Status eine rote Lampe „LIVE“.
 
@@ -31,13 +34,15 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 
 | Eingabe | Wirkung |
 |---|---|
-| Linksklick auf ein freies Feld | Karte der gewählten Art legen |
+| Linksklick auf ein freies Feld | Karte der gewählten Art legen. Auf dem leeren Spielfeld ist jedes Feld frei |
 | Rechtsklick auf eine Karte | Karte entfernen |
 | Rechte oder mittlere Maustaste ziehen | Spielfeld verschieben. Erst ab ein paar Pixeln Bewegung, darunter zählt es als Rechtsklick |
 | Mausrad | zum Mauszeiger hin zoomen |
 | Schalter „Live-Generierung“ im Panel | aus: vorgenerierte Karten, an: live vom Server des Modells. Steht von selbst an, wenn der Server antwortet, auch wenn er erst nach dem Spiel startet |
 | Schalter „An Nachbarn anpassen“ im Panel | nur LoRA-Diffusion und live: Die Bilder der angrenzenden Karten gehen mit, das LoRA malt die neue Karte in deren Ränder hinein. Steht zu Beginn aus |
-| „Alles zurücksetzen“ im Panel | zweimal klicken: alle gelegten Karten entfernen, Startkarte und Ansicht wie zu Beginn |
+| „Speichern“ im Panel | Spielfeld als JSON speichern. Karten, die noch laden, fehlen darin |
+| „Laden“ im Panel | gespeichertes Spielfeld laden, es ersetzt das aktuelle. Die Ansicht kommt aus der Datei |
+| „Alles zurücksetzen“ im Panel | zweimal klicken: alle gelegten Karten entfernen, leeres Spielfeld und Ansicht wie zu Beginn |
 | Mauszeiger über einer Karte | Karte wird aufgehellt, auf freien Feldern erscheint eine Vorschau |
 | Esc im Spielfeld | Pausemenü mit „Weiter“ und „Zum Hauptmenü“, ein zweites Esc setzt fort |
 | Esc im Hauptmenü | Anwendung beenden |
@@ -113,13 +118,27 @@ Mit dem Schalter **An Nachbarn anpassen** schickt das Spiel bei LoRA live die Bi
 Karten mit: `POST <server>` mit JSON `{"type": "wald", "neighbors": {"e": "<PNG base64>", …}}`,
 Richtungen `e`, `ne`, `nw`, `w`, `sw`, `se` mit Norden oben. `card-server` malt die neue Karte dann in
 die Ränder der Nachbarn hinein (Inpainting, Entscheidung in SpriteGenLM vom 07.12.2026). Je Nachbar
-geht genau das Bild mit, aus dem seine Karte entstand. Karten, die noch laden, und die Startkarte haben
-keins und fehlen. Der Status nennt danach, an wie viele Nachbarn die Karte angepasst ist, gelesen aus
+geht genau das Bild mit, aus dem seine Karte entstand. Karten, die noch laden, haben keins und fehlen. Der Status nennt danach, an wie viele Nachbarn die Karte angepasst ist, gelesen aus
 den Antwortköpfen `X-Neighbor-Mode` und `X-Neighbors`.
 
 Der Schalter steht zu Beginn aus, damit LoRA- und GAN-Karten unter denselben Bedingungen entstehen.
 Bei GAN und bei vorgenerierten Karten ist er ausgegraut, darunter steht, warum: Das GAN kann die
 Nachbarn nicht nutzen.
+
+### Spielfelder speichern
+
+Eine gespeicherte Datei enthält je Karte Zelle, Kartenart, Modell, Quelle (vorgeneriert oder live) und
+das Bild, aus dem die Karte entstand, als Base64. Ohne die Bilder ließe sich ein Spielfeld mit
+live erzeugten Karten nicht wiederherstellen, denn die gibt es sonst nirgends. Die Datei wächst je
+Karte um ihr Bild plus ein Drittel für Base64, bei den Platzhaltern rund 10 KB. Dazu kommt die
+Ansicht beim Speichern. Das Format beschreibt
+[Tools/README.md](Tools/README.md#gespeicherte-spielfelder), damit sich Spielfelder auch in Python
+auswerten lassen.
+
+Beim Laden fallen Karten weg, die sich nicht lesen lassen, etwa mit unbekannter Kartenart oder
+kaputtem Bild. Der Status nennt, wie viele. Taugt keine Karte, bleibt das bisherige Spielfeld stehen.
+Den Dialog gibt es nur unter Windows. Er startet im zuletzt benutzten Ordner, beim ersten Mal in den
+Dokumenten. Windows wählt mitunter selbst den Ordner, den es sich für das Programm gemerkt hat.
 
 ## Einrichtung
 
@@ -171,10 +190,9 @@ Tools/           Doku der Python-Schnittstelle und Beispielserver
 - Tilemap im Layout „Hexagon Point Top“
 - Referenzauflösung 1920 × 1080
 - Paket `com.unity.pipeline` für die Unity CLI: Prüfen im Editor von der Kommandozeile, im Spiel nicht genutzt
+- Dateidialog von Windows über `comdlg32`, ohne fremdes Paket
 
 ## Stand
 
 Aufgaben und Planung stehen in den [Issues](https://github.com/MoFrei98/DorfGen/issues) und
-[Milestones](https://github.com/MoFrei98/DorfGen/milestones). Offen ist zum Beispiel, die Startkarte
-aus einer echten Kartenquelle zu laden ([#5](https://github.com/MoFrei98/DorfGen/issues/5)).
-Bisher ist sie ein grüner Platzhalter.
+[Milestones](https://github.com/MoFrei98/DorfGen/milestones).

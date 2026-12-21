@@ -30,10 +30,11 @@ namespace DorfGen.Cards
         // gibt Release frei, alle uebrigen das Verlassen der Szene.
         readonly HashSet<Object> created = new();
 
-        // Das Bild, aus dem eine Karte entstand - geht als Nachbar an card-server mit.
-        // Die Textur selbst ist nach dem Laden nicht mehr lesbar, und so bekommt der
-        // Server genau die Bytes zurueck, die er geliefert hat.
-        readonly Dictionary<Tile, byte[]> images = new();
+        // Das Bild, aus dem eine Karte entstand, und woher sie kam - fuer die Nachbarn
+        // an card-server und fuers Speichern. Die Textur selbst ist nach dem Laden nicht
+        // mehr lesbar, und so bekommt der Server genau die Bytes zurueck, die er
+        // geliefert hat.
+        readonly Dictionary<Tile, CardInfo> infos = new();
 
         public string PregeneratedPath => Path.IsPathRooted(settings.PregeneratedFolder)
             ? settings.PregeneratedFolder
@@ -68,7 +69,7 @@ namespace DorfGen.Cards
         /// <summary>
         /// Laedt eine Karte und macht daraus ein Tile. <paramref name="neighbors"/> gehen
         /// nur bei Live mit, je Richtung das Bild der angrenzenden Karte (siehe
-        /// <see cref="TryGetImage"/>); vorgeneriert spielen sie keine Rolle.
+        /// <see cref="TryGetCard"/>); vorgeneriert spielen sie keine Rolle.
         /// </summary>
         /// <exception cref="CardSourceException">Wenn die Quelle kein gueltiges Bild liefert.</exception>
         public async Awaitable<(TileBase Tile, NeighborUse Neighbors)> CreateTileAsync(CardType type,
@@ -87,38 +88,49 @@ namespace DorfGen.Cards
             // keine Objekte mehr anlegen.
             cancellationToken.ThrowIfCancellationRequested();
 
-            var tile = ScriptableObject.CreateInstance<Tile>();
-            tile.name = $"Karte_{model}_{type}";
-            tile.sprite = CreateSprite(image, tile.name);
-            created.Add(tile);
-            images[tile] = image;
-
-            return (tile, neighborUse);
+            return (CreateTile(new CardInfo(image, type, model, source)), neighborUse);
         }
 
         /// <summary>
-        /// Das Bild, aus dem diese Karte entstand. Nein fuer Kacheln, die nicht von
-        /// hier stammen, etwa die Startkarte aus der Szene oder den Platzhalter einer
-        /// Karte, die noch laedt.
+        /// Macht aus einem vorhandenen Bild ein Tile, etwa aus einem gespeicherten Spielfeld.
         /// </summary>
-        public bool TryGetImage(TileBase tileBase, out byte[] image)
+        /// <exception cref="CardSourceException">Wenn das Bild kein gueltiges PNG oder JPG ist.</exception>
+        public Tile CreateTile(CardInfo info)
         {
-            image = null;
-            return tileBase is Tile tile && images.TryGetValue(tile, out image);
+            string tileName = $"Karte_{info.Model}_{info.Type}";
+            var sprite = CreateSprite(info.Image, tileName);
+
+            var tile = ScriptableObject.CreateInstance<Tile>();
+            tile.name = tileName;
+            tile.sprite = sprite;
+            created.Add(tile);
+            infos[tile] = info;
+
+            return tile;
+        }
+
+        /// <summary>
+        /// Bild und Herkunft dieser Karte. Nein fuer Kacheln, die nicht von hier
+        /// stammen, etwa den Platzhalter einer Karte, die noch laedt.
+        /// </summary>
+        public bool TryGetCard(TileBase tileBase, out CardInfo info)
+        {
+            info = default;
+            return tileBase is Tile tile && infos.TryGetValue(tile, out info);
         }
 
         /// <summary>
         /// Gibt eine entfernte Karte samt Sprite und Textur frei. Sonst blieben
         /// entfernte Karten bis zum Verlassen der Szene im Grafikspeicher, bei 512 px
-        /// rund 1,4 MB je Karte. Kacheln, die nicht von hier stammen - etwa die
-        /// Startkarte aus der Szene -, bleiben unangetastet.
+        /// rund 1,4 MB je Karte. Kacheln, die nicht von hier stammen - etwa der
+        /// Platzhalter einer Karte, die noch laedt -, bleiben unangetastet.
         /// </summary>
         public void Release(TileBase tileBase)
         {
             if (tileBase is not Tile tile || !created.Remove(tile))
                 return;
 
-            images.Remove(tile);
+            infos.Remove(tile);
             var sprite = tile.sprite;
             if (sprite != null)
             {
@@ -197,7 +209,7 @@ namespace DorfGen.Cards
             }
 
             created.Clear();
-            images.Clear();
+            infos.Clear();
         }
     }
 }

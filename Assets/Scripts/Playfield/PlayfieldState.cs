@@ -38,12 +38,12 @@ namespace DorfGen.Playfield
         }
 
         /// <summary>
-        /// Uebernimmt eine vorhandene Startaufstellung, etwa aus der Szene.
-        /// Diese Kacheln muessen nicht aneinander grenzen.
+        /// Uebernimmt einen geladenen Stand. Die Karten muessen nicht aneinander
+        /// grenzen: Wer im Spiel eine Karte entfernt, kann das Spielfeld teilen.
         /// </summary>
-        public PlayfieldState(IEnumerable<Vector3Int> startCells)
+        public PlayfieldState(IEnumerable<Vector3Int> cells)
         {
-            occupied.UnionWith(startCells);
+            occupied.UnionWith(cells);
         }
 
         public bool IsOccupied(Vector3Int cell) => occupied.Contains(cell);

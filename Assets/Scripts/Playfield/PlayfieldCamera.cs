@@ -50,6 +50,20 @@ namespace DorfGen.Playfield
             cam.orthographicSize = startSize;
         }
 
+        /// <summary>Mitte der Ansicht in Weltkoordinaten. Gespeicherte Spielfelder merken sie sich.</summary>
+        public Vector2 Center => transform.position;
+
+        /// <summary>Halbe Bildhoehe in Units, wie die Zoom-Grenzen.</summary>
+        public float Size => cam.orthographicSize;
+
+        /// <summary>Stellt eine gespeicherte Ansicht wieder her, innerhalb der Zoom-Grenzen.</summary>
+        public void ShowView(Vector2 center, float size)
+        {
+            dragging = false;
+            transform.position = new Vector3(center.x, center.y, transform.position.z);
+            cam.orthographicSize = Mathf.Clamp(size, minSize, maxSize);
+        }
+
         void OnValidate()
         {
             maxSize = Mathf.Max(maxSize, minSize);

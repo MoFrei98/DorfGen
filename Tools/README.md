@@ -149,8 +149,9 @@ Content-Type: application/json
   rechts, Norden oben (`HexDirection.cs`, in SpriteGenLM `DIRECTIONS` in
   `neighbors.py`). Nur belegte Zellen, jede höchstens einmal.
 - **Bilder:** je Nachbar genau die Bytes, aus denen seine Karte entstand, also
-  PNG oder JPG wie geliefert. Karten, die noch laden, und die Startkarte fehlen.
-  Liegt daneben keine fertige Karte, bleibt es beim `GET`.
+  PNG oder JPG wie geliefert. Karten, die noch laden, fehlen. Liegt daneben
+  keine fertige Karte, etwa bei der ersten auf dem leeren Spielfeld, bleibt es
+  beim `GET`.
 - **Antwort:** das Bild wie beim `GET`, dazu die Köpfe `X-Neighbor-Mode`
   (`inpaint`: angepasst, `ignored`: angekommen, aber nicht genutzt, `none`) und
   `X-Neighbors` mit den Richtungen, die ankamen. Daraus schreibt das Spiel
@@ -160,3 +161,46 @@ Content-Type: application/json
 
 `card-server` malt die Karte beim LoRA in die Ränder der Nachbarn hinein
 (Inpainting). Das GAN kann das nicht, im Spiel ist der Schalter dort ausgegraut.
+
+## Gespeicherte Spielfelder
+
+„Speichern“ im Panel schreibt das Spielfeld als JSON (UTF-8,
+`PlayfieldFile.cs`). So lassen sich gelegte Landschaften auch in Python
+auswerten, etwa wie LoRA- und GAN-Karten nebeneinander wirken.
+
+```json
+{
+    "format": "dorfgen-spielfeld",
+    "version": 1,
+    "saved": "2026-12-21T17:37:36+01:00",
+    "view": { "x": 4.5, "y": -2.0, "size": 4.0 },
+    "cards": [
+        { "x": 5, "y": -3, "type": "haus", "model": "gan", "source": "pregenerated", "image": "iVBORw0KGgo…" }
+    ]
+}
+```
+
+- **`x`, `y`:** Zelle im Wabengitter mit Spitze oben. Ungerade Zeilen (`y`)
+  sind um eine halbe Wabe nach rechts versetzt, wie in Unity
+  (`PlayfieldState.cs`). Die Nachbarn liegen also je nach Zeile verschieden.
+- **`type`, `model`, `source`:** Kennungen klein geschrieben: `type` `wiese`,
+  `wald`, `feld` oder `haus`, `model` `lora` oder `gan`, `source` `live` oder
+  `pregenerated`.
+- **`image`:** genau die Bytes, aus denen die Karte entstand (PNG oder JPG),
+  als Base64.
+- **`view`:** Mitte und halbe Bildhöhe der Ansicht in Waben. Beim Laden stellt
+  das Spiel sie wieder her.
+
+Karten, die beim Speichern noch laden, fehlen. Beim Laden überspringt das Spiel
+Karten mit unbekannter Kennung, kaputtem Bild oder einer schon belegten Zelle.
+Dateien mit höherer `version` lehnt es ab.
+
+```python
+import base64, json
+from pathlib import Path
+
+feld = json.loads(Path("spielfeld.json").read_text(encoding="utf-8"))
+for karte in feld["cards"]:
+    name = f"{karte['x']}_{karte['y']}_{karte['model']}_{karte['type']}.png"
+    Path(name).write_bytes(base64.b64decode(karte["image"]))
+```

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using DorfGen.Cards;
+using DorfGen.Core;
 using DorfGen.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -12,12 +14,15 @@ using UnityEngine.Tilemaps;
 namespace DorfGen.Playfield
 {
     /// <summary>
-    /// Verbindet den Spielfeld-Zustand mit der Anzeige: baut das Startfeld auf,
-    /// legt per Klick Karten der im Panel gewaehlten Art an, entfernt sie per
-    /// Rechtsklick wieder, markiert, wo als Naechstes angelegt werden darf, und
-    /// hebt die Zelle unter der Maus hervor. Die Regeln selbst stehen in
-    /// <see cref="PlayfieldState"/>.
+    /// Verbindet den Spielfeld-Zustand mit der Anzeige: legt per Klick Karten der
+    /// im Panel gewaehlten Art an, entfernt sie per Rechtsklick wieder, markiert,
+    /// wo als Naechstes angelegt werden darf, und hebt die Zelle unter der Maus
+    /// hervor. Die Regeln selbst stehen in <see cref="PlayfieldState"/>.
     /// </summary>
+    /// <remarks>
+    /// Das Spielfeld beginnt leer: Die erste Karte darf ueberall liegen, wie im GDD
+    /// vorgesehen. Eine feste Startkarte gibt es nicht mehr.
+    /// </remarks>
     [DisallowMultipleComponent]
     public sealed class PlayfieldController : MonoBehaviour
     {
@@ -54,14 +59,20 @@ namespace DorfGen.Playfield
                  "der Szene startet oder mit einem anderen Lauf neu gestartet wird.")]
         [SerializeField, Min(1f)] float serverCheckInterval = 3f;
 
+        [Header("Speichern und Laden")]
+        [Tooltip("Ihre Ansicht wird mitgespeichert und beim Laden wiederhergestellt.")]
+        [SerializeField] PlayfieldCamera view;
+
+        [Tooltip("So lange (in Sekunden) legt ein Klick nach dem Datei-Dialog keine Karte. Sonst " +
+                 "koennte der Doppelklick auf die Datei zugleich eine Karte setzen.")]
+        [SerializeField, Min(0f)] float clickLockAfterDialog = 0.3f;
+
         PlayfieldState state;
+        float clicksLockedUntil;
         Camera cam;
         Vector3Int? hoveredCell;
         TileBase hoveredTile;
         Vector2? rightPressPosition;
-
-        // Startaufstellung aus der Szene, fuer "Alles zuruecksetzen".
-        readonly List<(Vector3Int Cell, TileBase Tile)> startLayout = new();
 
         /// <summary>Eine Karte, die gerade entsteht: zum Abbrechen und mit ihrem Ladekreis.</summary>
         sealed class PendingCard
@@ -117,10 +128,8 @@ namespace DorfGen.Playfield
 
             cam = Camera.main;
 
-            foreach (var cell in OccupiedCells())
-                startLayout.Add((cell, tiles.GetTile(cell)));
-
-            CreatePlayfield();
+            // Auch eine Szene, die noch mit Startkarte gebaut wurde, beginnt leer.
+            ShowPlayfield(Array.Empty<(Vector3Int, Tile)>());
 
             panel.ModelChanged += OnModelChanged;
             panel.SourceChangedByUser += OnSourceChangedByUser;
@@ -157,13 +166,16 @@ namespace DorfGen.Playfield
             var cell = CellUnderPointer(mouse);
             UpdateHover(cell);
 
-            if (cell.HasValue && mouse.leftButton.wasPressedThisFrame && state.CanPlace(cell.Value))
+            if (cell.HasValue && mouse.leftButton.wasPressedThisFrame && state.CanPlace(cell.Value) &&
+                Time.realtimeSinceStartup >= clicksLockedUntil)
             {
                 // Kann der Server die Kartenart nicht, kommt die Karte vorgeneriert -
                 // das Panel kuendigt es an der Kartenart mit "nur vorgeneriert" an.
                 var type = panel.SelectedType;
                 var source = panel.IsLive(type) ? CardSourceMode.Live : CardSourceMode.Pregenerated;
-                var neighbors = source == CardSourceMode.Live && panel.UseNeighbors
+
+                // Die erste Karte hat keine Nachbarn. Jede weitere grenzt an mindestens eine.
+                var neighbors = source == CardSourceMode.Live && panel.UseNeighbors && state.Count > 0
                     ? NeighborImages(cell.Value)
                     : null;
                 _ = PlaceCardAsync(cell.Value, type, panel.SelectedModel, source, neighbors);
@@ -214,14 +226,32 @@ namespace DorfGen.Playfield
         }
 
         /// <summary>
-        /// Uebernimmt die Kacheln, die schon auf der Tilemap liegen, als
-        /// Ausgangszustand und markiert die freien Felder dazu. Laeuft auch im
-        /// Editor - so malt der Szenen-Builder die Startaufstellung in die Szene.
+        /// Ersetzt alles auf dem Spielfeld durch diese Karten, leer zu Beginn und nach
+        /// dem Zuruecksetzen. Laufende Ladevorgaenge bricht <see cref="ClearCards"/> ab.
         /// </summary>
-        public void CreatePlayfield()
+        void ShowPlayfield(IReadOnlyCollection<(Vector3Int Cell, Tile Tile)> layout)
         {
-            state = new PlayfieldState(OccupiedCells());
+            tiles.ClearAllTiles();
+            hover.ClearAllTiles();
+            hoveredCell = null;
+            hoveredTile = null;
+
+            foreach (var (cell, tile) in layout)
+                tiles.SetTile(cell, tile);
+
+            state = new PlayfieldState(layout.Select(card => card.Cell));
             RefreshFreeCells();
+        }
+
+        /// <summary>Bricht laufende Ladevorgaenge ab und gibt alle gelegten Karten frei.</summary>
+        void ClearCards()
+        {
+            foreach (var pending in loading.Values)
+                pending.Abort();
+            loading.Clear();
+
+            foreach (var cell in OccupiedCells().ToList())
+                cards.Release(tiles.GetTile(cell));
         }
 
         IEnumerable<Vector3Int> OccupiedCells()
@@ -302,7 +332,7 @@ namespace DorfGen.Playfield
 
         /// <summary>
         /// Bilder der fertigen Karten rund um die Zelle, je Richtung. Karten, die noch
-        /// laden, und die Startkarte aus der Szene haben kein Bild und fehlen.
+        /// laden, haben kein Bild und fehlen.
         /// </summary>
         Dictionary<HexDirection, byte[]> NeighborImages(Vector3Int cell)
         {
@@ -310,8 +340,8 @@ namespace DorfGen.Playfield
             foreach (HexDirection direction in Enum.GetValues(typeof(HexDirection)))
             {
                 var tile = tiles.GetTile(PlayfieldState.Neighbor(cell, direction));
-                if (cards.TryGetImage(tile, out var image))
-                    images[direction] = image;
+                if (cards.TryGetCard(tile, out var card))
+                    images[direction] = card.Image;
             }
 
             return images;
@@ -324,8 +354,7 @@ namespace DorfGen.Playfield
             if (sent == null)
                 return string.Empty;
             if (sent.Count == 0)
-                return $"{type}-Karte nicht angepasst: Daneben liegt noch keine generierte Karte " +
-                       "(die Startkarte zaehlt nicht).";
+                return $"{type}-Karte nicht angepasst: Die Karten daneben laden noch.";
             if (used.Inpainted)
                 return $"{type}-Karte an {NeighborCount(used.Count, false)} angepasst.";
             if (used.Ignored)
@@ -392,31 +421,165 @@ namespace DorfGen.Playfield
         }
 
         /// <summary>
-        /// Setzt das Spielfeld auf die Startaufstellung der Szene zurueck: bricht
-        /// laufende Ladevorgaenge ab und gibt alle gelegten Karten frei. Die Auswahl
-        /// im Panel bleibt, wie sie ist. Die Ansicht setzt <see cref="PlayfieldCamera"/>
-        /// zurueck, beide haengen am selben Button.
+        /// Raeumt das Spielfeld ganz ab: bricht laufende Ladevorgaenge ab und gibt
+        /// alle gelegten Karten frei. Die Auswahl im Panel bleibt, wie sie ist. Die
+        /// Ansicht setzt <see cref="PlayfieldCamera"/> zurueck, beide haengen am
+        /// selben Button.
         /// </summary>
         public void ResetPlayfield()
         {
-            foreach (var pending in loading.Values)
-                pending.Abort();
-            loading.Clear();
-
-            foreach (var cell in OccupiedCells().ToList())
-                cards.Release(tiles.GetTile(cell));
-
-            tiles.ClearAllTiles();
-            foreach (var (cell, tile) in startLayout)
-                tiles.SetTile(cell, tile);
-
-            hover.ClearAllTiles();
-            hoveredCell = null;
-            hoveredTile = null;
-
-            CreatePlayfield();
-            panel.ShowStatus("Spielfeld zurueckgesetzt.");
+            ClearCards();
+            ShowPlayfield(Array.Empty<(Vector3Int, Tile)>());
+            panel.ShowStatus("Spielfeld geleert: Die erste Karte darf ueberall liegen.");
         }
+
+        /// <summary>
+        /// Button "Speichern": fragt nach der Datei und schreibt alle fertigen Karten
+        /// samt Bild und die Ansicht hinein (<see cref="PlayfieldFile"/>).
+        /// </summary>
+        public void SavePlayfield()
+        {
+            if (FinishedCards().Count == 0)
+            {
+                panel.ShowStatus("Nichts zu speichern: Es liegt noch keine fertige Karte.");
+                return;
+            }
+
+            if (!CheckFileDialog())
+                return;
+
+            string path = FileDialog.Save("Spielfeld speichern", $"spielfeld_{DateTime.Now:yyyy-MM-dd_HH-mm}",
+                PlayfieldFile.Extension, "DorfGen-Spielfeld");
+            LockClicksAfterDialog();
+
+            if (path != null)
+                SaveTo(path);
+        }
+
+        /// <summary>Schreibt das Spielfeld ohne Dialog in diese Datei.</summary>
+        public void SaveTo(string path)
+        {
+            var finished = FinishedCards();
+            try
+            {
+                PlayfieldFile.Write(path, finished, view != null ? view.Center : Vector2.zero,
+                    view != null ? view.Size : 0f);
+            }
+            catch (PlayfieldFileException e)
+            {
+                ReportFileError(e);
+                return;
+            }
+
+            string message = $"Gespeichert: {Path.GetFileName(path)} mit {CardCount(finished.Count)}.";
+            if (loading.Count > 0)
+                message += loading.Count == 1
+                    ? " Eine Karte laedt noch und fehlt darin."
+                    : $" {loading.Count} Karten laden noch und fehlen darin.";
+            panel.ShowStatus(message);
+        }
+
+        /// <summary>
+        /// Button "Laden": fragt nach der Datei und ersetzt das Spielfeld durch ihren
+        /// Inhalt. Die Auswahl im Panel bleibt, die Ansicht kommt aus der Datei.
+        /// </summary>
+        public void LoadPlayfield()
+        {
+            if (!CheckFileDialog())
+                return;
+
+            string path = FileDialog.Open("Spielfeld laden", PlayfieldFile.Extension, "DorfGen-Spielfeld");
+            LockClicksAfterDialog();
+
+            if (path != null)
+                LoadFrom(path);
+        }
+
+        /// <summary>Laedt das Spielfeld ohne Dialog aus dieser Datei.</summary>
+        public void LoadFrom(string path)
+        {
+            PlayfieldFile.Content content;
+            try
+            {
+                content = PlayfieldFile.Read(path);
+            }
+            catch (PlayfieldFileException e)
+            {
+                ReportFileError(e);
+                return;
+            }
+
+            // Erst die neuen Karten bauen, dann das alte Spielfeld abraeumen: Taugt
+            // keine Karte der Datei, bleibt das alte stehen.
+            var layout = new List<(Vector3Int Cell, Tile Tile)>();
+            int unusable = content.Skipped;
+            foreach (var entry in content.Cards)
+            {
+                try
+                {
+                    layout.Add((entry.Cell, cards.CreateTile(entry.Card)));
+                }
+                catch (CardSourceException)
+                {
+                    unusable++;
+                }
+            }
+
+            string fileName = Path.GetFileName(path);
+            if (layout.Count == 0 && unusable > 0)
+            {
+                panel.ShowStatus($"Laden fehlgeschlagen: In {fileName} ist keine Karte brauchbar.");
+                return;
+            }
+
+            ClearCards();
+            ShowPlayfield(layout);
+            if (content.HasView && view != null)
+                view.ShowView(content.ViewCenter, content.ViewSize);
+
+            string message = $"Geladen: {fileName} mit {CardCount(layout.Count)}.";
+            if (unusable > 0)
+                message += unusable == 1
+                    ? " Eine Karte war unbrauchbar und fehlt."
+                    : $" {unusable} Karten waren unbrauchbar und fehlen.";
+            panel.ShowStatus(message);
+        }
+
+        /// <summary>Fertige Karten mit Bild. Karten, die noch laden, fehlen.</summary>
+        List<PlayfieldFile.Entry> FinishedCards()
+        {
+            var finished = new List<PlayfieldFile.Entry>();
+            foreach (var cell in OccupiedCells())
+            {
+                if (cards.TryGetCard(tiles.GetTile(cell), out var card))
+                    finished.Add(new PlayfieldFile.Entry(cell, card));
+            }
+
+            return finished;
+        }
+
+        bool CheckFileDialog()
+        {
+            if (FileDialog.Supported)
+                return true;
+
+            panel.ShowStatus("Speichern und Laden gibt es nur unter Windows.");
+            return false;
+        }
+
+        void LockClicksAfterDialog()
+        {
+            clicksLockedUntil = Time.realtimeSinceStartup + clickLockAfterDialog;
+        }
+
+        void ReportFileError(PlayfieldFileException e)
+        {
+            panel.ShowStatus(e.Message);
+            Debug.LogWarning($"[DorfGen] {e.Message}\n{e.InnerException}", this);
+        }
+
+        /// <summary>Nach "mit": "einer Karte", sonst "3 Karten".</summary>
+        static string CardCount(int count) => count == 1 ? "einer Karte" : $"{count} Karten";
 
         void OnModelChanged(CardModel model)
         {

@@ -42,6 +42,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | 19.11.2026 | `93dc43d` | – | Karten per Rechtsklick entfernen, „Alles zurücksetzen“, Live-Schalter folgt der Erreichbarkeit des Servers, Live-Lampe, Ladekreis, Kartenart Haus, Panel neu geordnet, Kartenarten ohne Live-Modell als „nur vorgeneriert“ |
 | 07.12.2026 | `f15624a` | – | Spiel fragt den Server alle 3 s ab, Häuser von `gan-sdxl-001` und `lora-sdxl-001` live im Spiel geprüft. Schalter „An Nachbarn anpassen“ für LoRA: Bilder der Nachbarkarten gehen per `POST` an `card-server` |
 | 08.12.2026 | `1d596a2` | – | Paket `com.unity.pipeline` für die Unity CLI: Kompilieren, Play-Modus, Karten legen und Spielansicht aufnehmen ohne Maus |
+| 21.12.2026 | noch offen | #5 | Spielfeld beginnt leer, die erste Karte darf überall liegen. Spielfeld als JSON speichern und laden, samt Kartenbildern und Ansicht, über den Dateidialog von Windows |
 
 ### Issues
 
@@ -51,7 +52,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | #2 | Hauptmenü | geschlossen am 14.10.2026 per Kommentar, umgesetzt in `92db410` |
 | #3 | Live-Generierung: echten Python-Generator anbinden | geschlossen am 04.11.2026 per Kommentar mit Messwerten; erledigt durch `card-server` aus SpriteGenLM, der optionale Punkt bleibt offen |
 | #4 | Kamera: Spielfeld verschieben und zoomen | geschlossen mit `d3cfe4c` |
-| #5 | Startkarte durch echte Karte ersetzen | offen |
+| #5 | Startkarte durch echte Karte ersetzen | erledigt anders als geplant: Es gibt keine Startkarte mehr (Entscheidung 37), schließt mit dem Commit vom 21.12.2026 |
 | #6 | Spielfeld: lückenloses Wabenmuster statt Rechteckraster | nachträglich angelegt, geschlossen mit `30e2fdb` |
 | #7 | Einstellungen: eigene Szene für Kartenquelle, Server und Anzeige | offen, für nach dem MVP vorgemerkt |
 
@@ -173,8 +174,8 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     auch bei geöffnetem Pausemenü.
 29. **Rechtsklick entfernt, Ziehen verschiebt.** Die rechte Maustaste verschiebt seit #4 das
     Spielfeld. Als Klick zählt deshalb nur, was sich zwischen Drücken und Loslassen höchstens 6
-    Bildschirmpixel bewegt hat, alles darüber bleibt Verschieben. Entfernt werden darf jede Karte,
-    auch die Startkarte. Ein leeres Spielfeld verhält sich wie im GDD vorgesehen: Die erste Karte darf
+    Bildschirmpixel bewegt hat, alles darüber bleibt Verschieben. Entfernt werden darf jede Karte.
+    Ein leergeräumtes Spielfeld verhält sich wie zu Beginn (Entscheidung 37): Die erste Karte darf
     überall liegen. Entsteht durch das Entfernen eine Insel, ist das erlaubt. Neue Karten brauchen
     weiterhin nur einen Nachbarn.
 30. **Entfernen bricht Laden ab und gibt Speicher frei.** Lädt eine Karte noch, wird ihr Ladevorgang
@@ -182,8 +183,8 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     entfernten Karte werden sofort freigegeben, bei 512 px rund 1,4 MB je Karte, statt erst beim
     Verlassen der Szene.
 31. **„Alles zurücksetzen“ fragt einmal nach.** Der erste Klick zeigt „Wirklich zurücksetzen?“, erst
-    ein zweiter innerhalb von 3 s räumt ab. Danach stehen die Startaufstellung der Szene und die
-    Ansicht wie zu Beginn, die Auswahl im Panel bleibt. Ein versehentlicher Klick während der
+    ein zweiter innerhalb von 3 s räumt ab. Danach ist das Spielfeld leer und die Ansicht wie zu
+    Beginn, die Auswahl im Panel bleibt. Ein versehentlicher Klick während der
     Vorführung kostet so nicht das ganze Spielfeld.
 32. **Der Live-Schalter folgt der Erreichbarkeit des Servers.** Beim Start und bei jedem Modellwechsel
     fragt das Spiel die Statusseite des Servers ab, höchstens 2 s lang. Antwortet der Server des
@@ -200,10 +201,12 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     deren Karte gerade lädt, dreht sich ein Ladekreis wie im GDD-Mockup: grauer Ring, terrakottafarbener
     Bogen. Er erscheint erst nach 0,15 s, damit er bei vorgenerierten Karten nicht aufblitzt, und
     dreht in der Pause weiter, weil der Server weiterrechnet.
-34. **Panel von oben nach unten: Modell, Kartenart, Zurücksetzen, Quelle mit Status.** Das Modell
+34. **Panel von oben nach unten: Modell, Kartenart, Spielfeld, Quelle mit Status.** Das Modell
     steht oben, wie im GDD und weil es um diesen Vergleich geht. Die Kartenart folgt als 2×2-Raster
-    für den nächsten Klick, abgesetzt darunter die einzige zerstörerische Aktion. Ganz unten
-    stehen Quelle und Status: Live-Lampe und Meldung gehören zum Schalter direkt darüber.
+    für den nächsten Klick. Abgesetzt darunter steht, was das ganze Spielfeld betrifft: „Speichern“
+    und „Laden“ nebeneinander, darunter „Alles zurücksetzen“. Ganz unten stehen Quelle und Status:
+    Live-Lampe und Meldung gehören zum Schalter direkt darüber. Auch Speichern und Laden melden
+    sich in dieser Statuszeile.
 35. **Kartenarten ohne Live-Modell kommen vorgeneriert.** Die Statusseite von `card-server` listet,
     welche Kartenarten der laufende Lauf kann. Fehlt eine oder steht dort „kein Modell“, schreibt
     das Panel im Live-Modus „nur vorgeneriert“ darunter, und ein Klick legt eine vorgenerierte
@@ -216,20 +219,49 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     Beginn aus, damit LoRA- und GAN-Karten unter denselben Bedingungen entstehen. Eingeschaltet
     zeigt er in der Vorführung, was das LoRA mit Kontext kann. Mit geht je
     Nachbar genau das Bild, aus dem seine Karte entstand: Das Spiel hält die Bytes jeder Karte bis
-    zum Entfernen, denn die Textur ist nach dem Laden nicht mehr lesbar. Die Startkarte und Karten,
-    die noch laden, haben kein Bild und fehlen. Ohne fertigen Nachbarn bleibt es beim `GET`, so
-    laufen ältere Server weiter. Der Status liest aus den Antwortköpfen, was der Server tatsächlich
+    zum Entfernen, denn die Textur ist nach dem Laden nicht mehr lesbar. Karten, die noch laden,
+    haben kein Bild und fehlen. Ohne fertigen Nachbarn bleibt es beim `GET`, etwa bei der ersten
+    Karte, so laufen ältere Server weiter. Der Status liest aus den Antwortköpfen, was der Server tatsächlich
     getan hat, statt es aus der Anfrage zu schließen. Geprüft am 07.12.2026 mit `lora-sdxl-001`: zwei
     Häuser, darunter eine Wiese, der Server meldet `ne,nw (Inpainting)`.
+37. **Das Spielfeld beginnt leer.** Bis zum 21.12.2026 lag in der Mitte eine grüne Platzhalter-
+    Startkarte. #5 wollte sie durch eine echte Karte ersetzen. Sie blieb aber dauerhaft stehen und
+    störte, deshalb fällt sie ganz weg: Die erste Karte darf überall liegen, jede weitere muss an eine
+    vorhandene grenzen. So steht es auch im GDD, dort ist keine feste Startkachel vorgesehen. Die
+    Regel dafür gab es schon für ein leergeräumtes Spielfeld (Entscheidung 29). Auf dem leeren
+    Spielfeld sind keine Felder markiert, die Vorschau unter der Maus zeigt, wo die Karte landet.
+    „Alles zurücksetzen“ führt ebenfalls zum leeren Spielfeld. Der Controller leert die Tilemaps beim
+    Start, so beginnt auch eine noch mit Startkarte gebaute Szene leer.
+38. **Spielfelder als JSON speichern, mit den Bildern.** „Speichern“ schreibt je Karte Zelle,
+    Kartenart, Modell, Quelle und das Bild, aus dem sie entstand, als Base64, dazu die Ansicht
+    (`PlayfieldFile`). Die Bilder gehören in die Datei: Live erzeugte Karten gibt es sonst nirgends,
+    und Verweise auf einzelne Bilddateien brächen beim Weitergeben. Das Spiel hält die Bytes ohnehin
+    schon für „An Nachbarn anpassen“ (Entscheidung 36). Die Datei nutzt Kennungen wie `wiese` und
+    `lora` statt Enum-Zahlen, damit sie lesbar bleibt und sich in Python auswerten lässt, und trägt
+    `format` und `version`. Geschrieben wird mit `JsonUtility`, ohne zusätzliches Paket. Karten, die
+    noch laden, fehlen. Beim Laden entstehen erst alle neuen Karten, dann räumt das Spiel das alte
+    Spielfeld ab: Taugt keine Karte der Datei, bleibt das alte stehen. Unbrauchbare Karten fallen
+    einzeln weg, der Status nennt ihre Zahl. Ein durch Entfernen geteiltes Spielfeld lädt ebenfalls,
+    die Regel „muss angrenzen“ gilt nur beim Legen. Laden fragt nicht nach, denn die Auswahl im
+    Dateidialog ist schon die bewusste Entscheidung.
+39. **Dateidialog von Windows über `comdlg32`.** Unity hat zur Laufzeit keinen Dateidialog,
+    `EditorUtility.SaveFilePanel` gibt es nur im Editor, und ein fremdes Paket widerspräche
+    Entscheidung 2. `FileDialog` ruft deshalb `GetSaveFileNameW` und `GetOpenFileNameW` direkt auf,
+    im Editor wie im Build, nur unter Windows. Der Dialog startet im zuletzt benutzten Ordner, beim
+    ersten Mal in den Dokumenten. Windows nimmt mitunter den Ordner, den es sich selbst für das
+    Programm gemerkt hat. Im Editor teilt sich DorfGen diese Erinnerung mit Unitys eigenen Dialogen.
+    Nach dem Dialog legt ein Klick 0,3 s lang keine Karte, damit der Doppelklick auf die Datei nicht
+    zugleich eine Karte setzt. Geprüft am 21.12.2026 im Editor: drei Karten über beide Dialoge
+    gespeichert und wieder geladen.
 
 ### Repository
 
-37. **Offizielle Unity-Vorlagen für `.gitignore` und `.gitattributes`.** Ergänzt sind nur VS Code,
+40. **Offizielle Unity-Vorlagen für `.gitignore` und `.gitattributes`.** Ergänzt sind nur VS Code,
     Visual-Studio-Berichte und die lokalen Claude-Einstellungen. Grafiken und Schriften liegen in
     Git LFS.
-38. **Planung über GitHub-Issues.** Commits schließen ihr Issue über `Closes #N` und begründen in der
+41. **Planung über GitHub-Issues.** Commits schließen ihr Issue über `Closes #N` und begründen in der
     Nachricht, warum etwas so umgesetzt ist. Das Repository ist privat.
-39. **Paket `com.unity.pipeline` für Prüfungen ohne Maus.** Seit 08.12.2026 steuert die Unity CLI den
+42. **Paket `com.unity.pipeline` für Prüfungen ohne Maus.** Seit 08.12.2026 steuert die Unity CLI den
     offenen Editor: neu kompilieren, Play-Modus starten, per `script eval` Karten legen, die
     Spielansicht als PNG aufnehmen und die Konsole auf Fehler prüfen. Vorher lief das per
     Bildschirmsteuerung, und Fenster, die immer im Vordergrund liegen, verdeckten Teile der
@@ -241,10 +273,9 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | GDD | Umsetzung | Grund oder Stand |
 |---|---|---|
 | Dropdown oben links zum Umschalten zwischen LoRA-Diffusion und GAN-Baseline | Umschalter im Panel links | gleiche Funktion, alle Auswahlen an einer Stelle. Siehe Entscheidung 19 |
-| Auch die erste Kachel wird generiert, keine feste Startkachel | grüne Platzhalter-Startkarte | offen, #5 |
 | Auswahl des Kacheltyps unten | Panel am linken Rand | Platz für Kartenart, Modell und Statusmeldungen |
 | Kacheltypen Wald, Dorf, Wasser, Wiese, Feld | Wiese, Wald, Feld, Haus | Forschungsdesign, Entscheidung vom 09.11.2026 |
-| Platzierung ohne Regeln | neue Karten müssen an eine vorhandene grenzen, ohne Passungsprüfung | hält die Landschaft zusammenhängend |
+| Platzierung ohne Regeln | die erste Karte liegt frei, jede weitere muss an eine vorhandene grenzen, ohne Passungsprüfung | hält die Landschaft zusammenhängend |
 | Ein Server startet einmal und hält beide Modelle geladen | je Modell ein Server, live läuft immer nur einer | keine Konkurrenz um GPU und Grafikspeicher, Latenz je Modell messbar (SpriteGenLM, 04.11.2026) |
 | Esc beendet auf jedem Screen | Esc pausiert im Spielfeld, × beendet | siehe Entscheidung 28 |
 
@@ -255,7 +286,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
    Geometrie wie Nachbarn und Zuschnitt wird numerisch nachgerechnet.
 3. Prüfung in Unity: Kompilieren abwarten, Szenen neu aufbauen, im Play-Modus nach einer kurzen
    Checkliste testen. Rendering und Eingabe lassen sich nur dort zuverlässig prüfen. Das geht auch
-   von der Kommandozeile (Entscheidung 39), etwa:
+   von der Kommandozeile (Entscheidung 42), etwa:
    ```powershell
    $env:UNITY_PROJECT_PATH = "F:\Unity\Projects\DorfGen"
    unity recompile
@@ -284,12 +315,15 @@ Solche Commits tragen eine Zeile `Co-Authored-By`, das lässt sich über die His
 - **Unity kompiliert im Hintergrund nicht von selbst.** Am 07.12.2026 lief das Spiel noch mit den
   Assemblies vom 19.11.2026, weil das Editor-Fenster keinen Fokus bekommen hatte. Abhilfe: Strg+R im
   Editor oder `unity recompile`.
+- **Spielfeld per CLI nur in der Spielschleife laden.** `LoadFrom` direkt aus `script eval`
+  meldete am 21.12.2026 „Not allowed to override geometry on sprite“, und „Error Pause“ hielt den
+  Play-Modus an. Nach `await Awaitable.NextFrameAsync()` lädt es fehlerfrei, ebenso über den Button.
 - **Git LFS ist Pflicht.** Ohne LFS fehlen nach dem Klonen Grafiken und Schriften.
 
 ## Offene Punkte
 
-- **#5 Startkarte:** die grüne Platzhalter-Startkarte durch eine echte Karte des gewählten Modells
-  ersetzen, wie im GDD vorgesehen. Bis dahin zählt sie für „An Nachbarn anpassen“ nicht als Nachbar.
+- **Dateidialog im Build:** Speichern und Laden sind im Editor geprüft, in einem Windows-Build noch
+  nicht.
 - **Kamera:** Das Spielfeld lässt sich ganz aus dem Bild schieben. Eine Begrenzung oder eine Taste
   „zurück zur Mitte“ wäre für Vorführungen hilfreich.
 - **Vorgenerierte Karten:** Für alle Kartenarten liegen nur Platzhalter (angelegt von „Szenen neu
