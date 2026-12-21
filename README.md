@@ -10,7 +10,8 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 
 ## Spielablauf
 
-1. **Hauptmenü:** „Starten“ öffnet das Spielfeld, „Beenden“ schließt die Anwendung.
+1. **Hauptmenü:** „Starten“ öffnet ein leeres Spielfeld, „Spielfeld laden“ ein gespeichertes,
+   „Beenden“ schließt die Anwendung.
 2. **Spielfeld:** Die Karten liegen als Sechsecke mit Spitze oben ohne Fugen aneinander. Das
    Spielfeld beginnt leer: Die erste Karte legst du, wo du willst.
 3. **Karte legen:** Links im Panel wählst du oben das Modell, LoRA-Diffusion oder GAN-Baseline, und
@@ -25,7 +26,7 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
    Spielfeld, Ansicht zentriert. Die Auswahl im Panel bleibt.
 5. **Speichern und Laden:** „Speichern“ im Panel sichert das Spielfeld als JSON-Datei, samt der
    Bilder aller Karten und der Ansicht. „Laden“ ersetzt das Spielfeld durch den Inhalt einer solchen
-   Datei. Beide öffnen den Dateidialog von Windows.
+   Datei. Beide öffnen den Dateidialog von Windows. Laden geht auch direkt aus dem Hauptmenü.
 6. **Ladekreis:** Solange eine Karte lädt, dreht sich auf ihrer Wabe ein Ladekreis wie im GDD-Mockup.
    Schlägt das Laden fehl, wird das Feld wieder frei und der Grund steht im Panel. Ist die
    Live-Generierung an, blinkt neben dem Status eine rote Lampe „LIVE“.
@@ -40,6 +41,7 @@ liegen im Repo [SpriteGenLM](https://github.com/MoFrei98/SpriteGenLM).
 | Mausrad | zum Mauszeiger hin zoomen |
 | Schalter „Live-Generierung“ im Panel | aus: vorgenerierte Karten, an: live vom Server des Modells. Steht von selbst an, wenn der Server antwortet, auch wenn er erst nach dem Spiel startet |
 | Schalter „An Nachbarn anpassen“ im Panel | nur LoRA-Diffusion und live: Die Bilder der angrenzenden Karten gehen mit, das LoRA malt die neue Karte in deren Ränder hinein. Steht zu Beginn aus |
+| „Spielfeld laden“ im Hauptmenü | gespeichertes Spielfeld laden und gleich damit starten. Lässt sich die Datei nicht lesen, steht der Grund ein paar Sekunden unter den Buttons |
 | „Speichern“ im Panel | Spielfeld als JSON speichern. Karten, die noch laden, fehlen darin |
 | „Laden“ im Panel | gespeichertes Spielfeld laden, es ersetzt das aktuelle. Die Ansicht kommt aus der Datei |
 | „Alles zurücksetzen“ im Panel | zweimal klicken: alle gelegten Karten entfernen, leeres Spielfeld und Ansicht wie zu Beginn |

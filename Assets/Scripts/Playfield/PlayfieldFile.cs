@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using DorfGen.Cards;
+using DorfGen.Core;
 using UnityEngine;
 
 namespace DorfGen.Playfield
@@ -19,6 +20,7 @@ namespace DorfGen.Playfield
     {
         public const string Extension = "json";
 
+        const string Description = "DorfGen-Spielfeld";
         const string FormatId = "dorfgen-spielfeld";
         const int FormatVersion = 1;
 
@@ -126,6 +128,13 @@ namespace DorfGen.Playfield
             PathTooLongException => "Der Pfad ist zu lang.",
             _ => "Die Datei ist gesperrt oder nicht erreichbar.",
         };
+
+        /// <summary>Fragt, wohin gespeichert wird. Null bei Abbruch oder ausserhalb von Windows.</summary>
+        public static string AskSavePath() =>
+            FileDialog.Save("Spielfeld speichern", $"spielfeld_{DateTime.Now:yyyy-MM-dd_HH-mm}", Extension, Description);
+
+        /// <summary>Fragt nach der Datei zum Laden. Null bei Abbruch oder ausserhalb von Windows.</summary>
+        public static string AskOpenPath() => FileDialog.Open("Spielfeld laden", Extension, Description);
 
         /// <exception cref="PlayfieldFileException">
         /// Wenn sich die Datei nicht lesen laesst oder kein Spielfeld von DorfGen ist.

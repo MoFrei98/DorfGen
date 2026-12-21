@@ -161,13 +161,17 @@ namespace DorfGen.EditorTools
 
             var buttons = CreateButtonStack(content);
             var startButton = CreatePrimaryButton(buttons, "Button_Starten", "Starten");
+            var loadButton = CreateSecondaryButton(buttons, "Button_Laden", "Spielfeld laden");
             var quitButton = CreateSecondaryButton(buttons, "Button_Beenden", "Beenden");
 
             UnityEventTools.AddPersistentListener(startButton.onClick, actions.StartGame);
+            UnityEventTools.AddPersistentListener(loadButton.onClick, actions.LoadPlayfield);
             UnityEventTools.AddPersistentListener(quitButton.onClick, actions.QuitApplication);
 
             AddSpacer(content, "Abstand_Hinweis", 10f);
 
+            // Zugleich die Meldungszeile: Laesst sich ein Spielfeld nicht laden, steht
+            // hier eine Weile der Grund.
             var hint = NewText("Hinweis_Escape", content, "Esc beendet die Anwendung", 19f,
                 DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.75f));
             AddLayout(hint.rectTransform, -1f, 26f);
@@ -175,7 +179,9 @@ namespace DorfGen.EditorTools
             CreateFooter(root);
 
             var controller = canvas.gameObject.AddComponent<MainMenuController>();
-            Wire(controller, ("fadeGroup", fadeGroup), ("content", content), ("firstSelected", startButton));
+            Wire(controller, ("fadeGroup", fadeGroup), ("content", content), ("firstSelected", startButton),
+                ("hint", hint));
+            Wire(actions, ("menu", controller));
 
             EditorSceneManager.SaveScene(scene, MainMenuPath);
         }

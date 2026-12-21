@@ -69,6 +69,11 @@ namespace DorfGen.Playfield
 
         PlayfieldState state;
         float clicksLockedUntil;
+
+        // Ein im Hauptmenue geladenes Spielfeld meldet sich in der Statuszeile. Die
+        // erste Serverpruefung ueberschreibt das nicht, Schalter und Lampe zeigen ihr
+        // Ergebnis trotzdem.
+        bool keepStatusOnce;
         Camera cam;
         Vector3Int? hoveredCell;
         TileBase hoveredTile;
@@ -130,6 +135,14 @@ namespace DorfGen.Playfield
 
             // Auch eine Szene, die noch mit Startkarte gebaut wurde, beginnt leer.
             ShowPlayfield(Array.Empty<(Vector3Int, Tile)>());
+
+            // "Spielfeld laden" im Hauptmenue: Die Datei ist dort schon gelesen.
+            if (PendingPlayfield.TryTake(out var loaded, out string fileName))
+            {
+                ShowLoaded(loaded, fileName);
+                keepStatusOnce = true;
+                LockClicksAfterDialog();
+            }
 
             panel.ModelChanged += OnModelChanged;
             panel.SourceChangedByUser += OnSourceChangedByUser;
@@ -448,8 +461,7 @@ namespace DorfGen.Playfield
             if (!CheckFileDialog())
                 return;
 
-            string path = FileDialog.Save("Spielfeld speichern", $"spielfeld_{DateTime.Now:yyyy-MM-dd_HH-mm}",
-                PlayfieldFile.Extension, "DorfGen-Spielfeld");
+            string path = PlayfieldFile.AskSavePath();
             LockClicksAfterDialog();
 
             if (path != null)
@@ -488,7 +500,7 @@ namespace DorfGen.Playfield
             if (!CheckFileDialog())
                 return;
 
-            string path = FileDialog.Open("Spielfeld laden", PlayfieldFile.Extension, "DorfGen-Spielfeld");
+            string path = PlayfieldFile.AskOpenPath();
             LockClicksAfterDialog();
 
             if (path != null)
@@ -509,6 +521,15 @@ namespace DorfGen.Playfield
                 return;
             }
 
+            ShowLoaded(content, Path.GetFileName(path));
+        }
+
+        /// <summary>
+        /// Legt die Karten eines gelesenen Spielfelds aus, aus dem Panel oder dem
+        /// Hauptmenue (<see cref="PendingPlayfield"/>).
+        /// </summary>
+        void ShowLoaded(PlayfieldFile.Content content, string fileName)
+        {
             // Erst die neuen Karten bauen, dann das alte Spielfeld abraeumen: Taugt
             // keine Karte der Datei, bleibt das alte stehen.
             var layout = new List<(Vector3Int Cell, Tile Tile)>();
@@ -525,8 +546,7 @@ namespace DorfGen.Playfield
                 }
             }
 
-            string fileName = Path.GetFileName(path);
-            if (layout.Count == 0 && unusable > 0)
+            if (layout.Count == 0)
             {
                 panel.ShowStatus($"Laden fehlgeschlagen: In {fileName} ist keine Karte brauchbar.");
                 return;
@@ -583,6 +603,8 @@ namespace DorfGen.Playfield
 
         void OnModelChanged(CardModel model)
         {
+            // Wer das Modell wechselt, will dessen Server sehen, nicht mehr die Lade-Meldung.
+            keepStatusOnce = false;
             _ = FollowServerAsync(model);
         }
 
@@ -686,7 +708,11 @@ namespace DorfGen.Playfield
             panel.SetLiveServer(server);
             if (!sourceSetByUser)
                 panel.SetSource(server.Reachable ? CardSourceMode.Live : CardSourceMode.Pregenerated);
-            panel.ShowStatus(DescribeServer(model, server, panel.SelectedSource));
+
+            if (keepStatusOnce)
+                keepStatusOnce = false;
+            else
+                panel.ShowStatus(DescribeServer(model, server, panel.SelectedSource));
         }
 
         static string DescribeServer(CardModel model, LiveServerStatus server, CardSourceMode source)

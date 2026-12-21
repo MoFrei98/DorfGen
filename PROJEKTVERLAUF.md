@@ -1,6 +1,6 @@
 # DorfGen – Projektverlauf und Entscheidungen
 
-Stand: 04.11.2026
+Stand: 21.12.2026
 
 Dieses Dokument hält fest, wie DorfGen bisher entstanden ist, welche Entscheidungen dabei gefallen
 sind und warum, wo die Umsetzung vom Game Design Document (GDD) abweicht und was offen ist. Was das
@@ -42,7 +42,8 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | 19.11.2026 | `93dc43d` | – | Karten per Rechtsklick entfernen, „Alles zurücksetzen“, Live-Schalter folgt der Erreichbarkeit des Servers, Live-Lampe, Ladekreis, Kartenart Haus, Panel neu geordnet, Kartenarten ohne Live-Modell als „nur vorgeneriert“ |
 | 07.12.2026 | `f15624a` | – | Spiel fragt den Server alle 3 s ab, Häuser von `gan-sdxl-001` und `lora-sdxl-001` live im Spiel geprüft. Schalter „An Nachbarn anpassen“ für LoRA: Bilder der Nachbarkarten gehen per `POST` an `card-server` |
 | 08.12.2026 | `1d596a2` | – | Paket `com.unity.pipeline` für die Unity CLI: Kompilieren, Play-Modus, Karten legen und Spielansicht aufnehmen ohne Maus |
-| 21.12.2026 | noch offen | #5 | Spielfeld beginnt leer, die erste Karte darf überall liegen. Spielfeld als JSON speichern und laden, samt Kartenbildern und Ansicht, über den Dateidialog von Windows |
+| 21.12.2026 | `599776d` | #5 | Spielfeld beginnt leer, die erste Karte darf überall liegen. Spielfeld als JSON speichern und laden, samt Kartenbildern und Ansicht, über den Dateidialog von Windows |
+| 21.12.2026 | noch offen | – | „Spielfeld laden“ im Hauptmenü |
 
 ### Issues
 
@@ -52,7 +53,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | #2 | Hauptmenü | geschlossen am 14.10.2026 per Kommentar, umgesetzt in `92db410` |
 | #3 | Live-Generierung: echten Python-Generator anbinden | geschlossen am 04.11.2026 per Kommentar mit Messwerten; erledigt durch `card-server` aus SpriteGenLM, der optionale Punkt bleibt offen |
 | #4 | Kamera: Spielfeld verschieben und zoomen | geschlossen mit `d3cfe4c` |
-| #5 | Startkarte durch echte Karte ersetzen | erledigt anders als geplant: Es gibt keine Startkarte mehr (Entscheidung 37), schließt mit dem Commit vom 21.12.2026 |
+| #5 | Startkarte durch echte Karte ersetzen | erledigt anders als geplant: Es gibt keine Startkarte mehr (Entscheidung 37), geschlossen mit `599776d` |
 | #6 | Spielfeld: lückenloses Wabenmuster statt Rechteckraster | nachträglich angelegt, geschlossen mit `30e2fdb` |
 | #7 | Einstellungen: eigene Szene für Kartenquelle, Server und Anzeige | offen, für nach dem MVP vorgemerkt |
 
@@ -244,6 +245,13 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     einzeln weg, der Status nennt ihre Zahl. Ein durch Entfernen geteiltes Spielfeld lädt ebenfalls,
     die Regel „muss angrenzen“ gilt nur beim Legen. Laden fragt nicht nach, denn die Auswahl im
     Dateidialog ist schon die bewusste Entscheidung.
+    Seit dem 21.12.2026 lädt auch „Spielfeld laden“ im Hauptmenü, so lässt sich ein vorbereitetes
+    Spielfeld ohne Umweg vorführen. Das Menü liest die Datei selbst und meldet Fehler dort, wo
+    geklickt wurde: ein paar Sekunden lang statt des Esc-Hinweises. Erst eine lesbare Datei mit
+    mindestens einer Karte startet das Spielfeld. Die Karten baut dann der Controller aus dem
+    übergebenen Stand (`PendingPlayfield`), denn nur in der Spielfeld-Szene gibt es den
+    Kartengenerator. Seine Meldung „Geladen: …“ überschreibt die erste Serverprüfung nicht, Schalter
+    und Live-Lampe zeigen deren Ergebnis trotzdem.
 39. **Dateidialog von Windows über `comdlg32`.** Unity hat zur Laufzeit keinen Dateidialog,
     `EditorUtility.SaveFilePanel` gibt es nur im Editor, und ein fremdes Paket widerspräche
     Entscheidung 2. `FileDialog` ruft deshalb `GetSaveFileNameW` und `GetOpenFileNameW` direkt auf,
@@ -252,7 +260,9 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     Programm gemerkt hat. Im Editor teilt sich DorfGen diese Erinnerung mit Unitys eigenen Dialogen.
     Nach dem Dialog legt ein Klick 0,3 s lang keine Karte, damit der Doppelklick auf die Datei nicht
     zugleich eine Karte setzt. Geprüft am 21.12.2026 im Editor: drei Karten über beide Dialoge
-    gespeichert und wieder geladen.
+    gespeichert und wieder geladen, aus dem Hauptmenü per Doppelklick auf die Datei, ohne dass dabei
+    eine Karte entstand. Ein echtes Esc schließt nur den Dialog: Es kommt im Spiel nicht an und
+    beendet es im Hauptmenü nicht.
 
 ### Repository
 
@@ -278,6 +288,8 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | Platzierung ohne Regeln | die erste Karte liegt frei, jede weitere muss an eine vorhandene grenzen, ohne Passungsprüfung | hält die Landschaft zusammenhängend |
 | Ein Server startet einmal und hält beide Modelle geladen | je Modell ein Server, live läuft immer nur einer | keine Konkurrenz um GPU und Grafikspeicher, Latenz je Modell messbar (SpriteGenLM, 04.11.2026) |
 | Esc beendet auf jedem Screen | Esc pausiert im Spielfeld, × beendet | siehe Entscheidung 28 |
+| Hauptmenü mit „Starten“ und „Beenden“ | dazu „Spielfeld laden“ | vorbereitete Spielfelder ohne Umweg vorführen, siehe Entscheidung 38 |
+| Keine Speicherstände | Spielfeld als JSON speichern und laden | Wunsch vom 21.12.2026: gelegte Landschaften festhalten, vorführen und in Python auswerten. Siehe Entscheidung 38 |
 
 ## Vorgehen bei Änderungen
 

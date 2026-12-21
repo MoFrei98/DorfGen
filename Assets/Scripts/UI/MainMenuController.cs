@@ -1,4 +1,5 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -6,9 +7,9 @@ using UnityEngine.UI;
 namespace DorfGen.UI
 {
     /// <summary>
-    /// Praesentation des Hauptmenues: sanftes Einblenden beim Start und
-    /// Setzen des Tastatur-/Gamepad-Fokus. Was die Buttons tun, haengt an
-    /// <see cref="Core.AppActions"/> - dieses Skript kennt nur die Optik.
+    /// Praesentation des Hauptmenues: sanftes Einblenden beim Start, Setzen des
+    /// Tastatur-/Gamepad-Fokus und Meldungen in der Hinweiszeile. Was die Buttons
+    /// tun, haengt an <see cref="Core.AppActions"/> - dieses Skript kennt nur die Optik.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MainMenuController : MonoBehaviour
@@ -22,6 +23,16 @@ namespace DorfGen.UI
         [SerializeField, Min(0f)] float fadeDuration = 0.5f;
         [SerializeField] float riseDistance = 36f;
 
+        [Header("Meldungen")]
+        [Tooltip("Hinweiszeile unter den Buttons. Eine Meldung ersetzt sie fuer eine Weile.")]
+        [SerializeField] TMP_Text hint;
+        [SerializeField] Color messageColor = new Color32(0xA0, 0x58, 0x2C, 0xFF);
+        [SerializeField, Min(1f)] float messageDuration = 6f;
+
+        string hintText;
+        Color hintColor;
+        Coroutine message;
+
         void Reset()
         {
             fadeGroup = GetComponent<CanvasGroup>();
@@ -34,6 +45,34 @@ namespace DorfGen.UI
             // bearbeitet ein leeres Canvas.
             if (fadeGroup != null && fadeDuration > 0f)
                 fadeGroup.alpha = 0f;
+
+            if (hint != null)
+            {
+                hintText = hint.text;
+                hintColor = hint.color;
+            }
+        }
+
+        /// <summary>Zeigt eine Meldung statt des Hinweises, nach ein paar Sekunden kehrt er zurueck.</summary>
+        public void ShowMessage(string text)
+        {
+            if (hint == null)
+                return;
+
+            if (message != null)
+                StopCoroutine(message);
+            message = StartCoroutine(ShowMessageRoutine(text));
+        }
+
+        IEnumerator ShowMessageRoutine(string text)
+        {
+            hint.text = text;
+            hint.color = messageColor;
+            yield return new WaitForSecondsRealtime(messageDuration);
+
+            hint.text = hintText;
+            hint.color = hintColor;
+            message = null;
         }
 
         IEnumerator Start()
