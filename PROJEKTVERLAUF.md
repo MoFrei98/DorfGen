@@ -1,6 +1,6 @@
 # DorfGen – Projektverlauf und Entscheidungen
 
-Stand: 21.12.2026
+Stand: 27.12.2026
 
 Dieses Dokument hält fest, wie DorfGen bisher entstanden ist, welche Entscheidungen dabei gefallen
 sind und warum, wo die Umsetzung vom Game Design Document (GDD) abweicht und was offen ist. Was das
@@ -43,7 +43,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | 07.12.2026 | `f15624a` | – | Spiel fragt den Server alle 3 s ab, Häuser von `gan-sdxl-001` und `lora-sdxl-001` live im Spiel geprüft. Schalter „An Nachbarn anpassen“ für LoRA: Bilder der Nachbarkarten gehen per `POST` an `card-server` |
 | 08.12.2026 | `1d596a2` | – | Paket `com.unity.pipeline` für die Unity CLI: Kompilieren, Play-Modus, Karten legen und Spielansicht aufnehmen ohne Maus |
 | 21.12.2026 | `599776d` | #5 | Spielfeld beginnt leer, die erste Karte darf überall liegen. Spielfeld als JSON speichern und laden, samt Kartenbildern und Ansicht, über den Dateidialog von Windows |
-| 21.12.2026 | noch offen | – | „Spielfeld laden“ im Hauptmenü |
+| 21.12.2026 | `8bb995c` | – | „Spielfeld laden“ im Hauptmenü |
 
 ### Issues
 
@@ -285,6 +285,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | Dropdown oben links zum Umschalten zwischen LoRA-Diffusion und GAN-Baseline | Umschalter im Panel links | gleiche Funktion, alle Auswahlen an einer Stelle. Siehe Entscheidung 19 |
 | Auswahl des Kacheltyps unten | Panel am linken Rand | Platz für Kartenart, Modell und Statusmeldungen |
 | Kacheltypen Wald, Dorf, Wasser, Wiese, Feld | Wiese, Wald, Feld, Haus | Forschungsdesign, Entscheidung vom 09.11.2026 |
+| Kacheln entstehen isoliert, nahtlose Übergänge (Inpainting mit den Nachbarkanten) sind bewusst ausgeklammert und für den Ausblick vorgemerkt: Beim GAN gingen sie nur mit größerem Umbau, und mit Kontext für nur ein Modell prüfte der Vergleich nicht mehr dieselbe Aufgabe | Schalter „An Nachbarn anpassen“: Das LoRA malt die neue Karte in die Ränder der Nachbarn hinein | nur für LoRA, zu Beginn aus und ausdrücklich zuschaltbar. Der Modellvergleich nutzt weiter isoliert erzeugte Karten, der Schalter zeigt in der Vorführung den Ausblick des GDD. Siehe Entscheidung 36 |
 | Platzierung ohne Regeln | die erste Karte liegt frei, jede weitere muss an eine vorhandene grenzen, ohne Passungsprüfung | hält die Landschaft zusammenhängend |
 | Ein Server startet einmal und hält beide Modelle geladen | je Modell ein Server, live läuft immer nur einer | keine Konkurrenz um GPU und Grafikspeicher, Latenz je Modell messbar (SpriteGenLM, 04.11.2026) |
 | Esc beendet auf jedem Screen | Esc pausiert im Spielfeld, × beendet | siehe Entscheidung 28 |
@@ -341,5 +342,3 @@ Solche Commits tragen eine Zeile `Co-Authored-By`, das lässt sich über die His
 - **Vorgenerierte Karten:** Für alle Kartenarten liegen nur Platzhalter (angelegt von „Szenen neu
   aufbauen“). Echte Karten schreibt `export-cards` aus SpriteGenLM, etwa aus `gan-sdxl-001` und
   `lora-sdxl-001`. Live kommen alle vier Arten einschließlich Haus vom Server, geprüft am 07.12.2026.
-- **Arbeitstitel im Hauptmenü:** Die Fußzeile nennt noch „Stilkontrollierte Generierung von
-  2D-Tile-Sprites“, die README den aktuellen Titel.

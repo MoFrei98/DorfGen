@@ -269,7 +269,7 @@ namespace DorfGen.EditorTools
         static void CreateFooter(RectTransform root)
         {
             var note = NewText("Fusszeile_Thesis", root,
-                "Demonstrator zur Bachelorarbeit · Stilkontrollierte Generierung von 2D-Tile-Sprites",
+                "Demonstrator zur Bachelorarbeit · Stilkonsistente Generierung von 2D-Pixel-Art-Tile-Sprites",
                 19f, DorfGenPalette.WithAlpha(DorfGenPalette.Slate, 0.9f),
                 TextAlignmentOptions.Left);
             AnchorTo(note.rectTransform, new Vector2(0f, 0f), new Vector2(48f, 34f), new Vector2(1100f, 30f));
