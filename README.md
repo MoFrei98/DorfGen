@@ -23,7 +23,7 @@ Der Demonstrator zeigt, dass sich beide Modelle über dieselbe Schnittstelle in 
 | Bedienung | [Bedienung](#bedienung) |
 | Wie die Karten ins Spiel kommen | [Kartenquellen](#kartenquellen) |
 | Material zur Arbeit: Bildschirmfotos aus Abb. 1, gespeicherte Spielfelder | [`anhang/`](anhang/README.md) |
-| Entscheidungen, Verlauf, Abweichungen vom GDD, offene Punkte | [PROJEKTVERLAUF.md](PROJEKTVERLAUF.md) |
+| Entscheidungen, Verlauf, Abweichungen vom GDD | [PROJEKTVERLAUF.md](PROJEKTVERLAUF.md) |
 | HTTP-Schnittstelle, Kartenordner, Dateiformat der Spielfelder | [Tools/README.md](Tools/README.md) |
 | Quellcode | [Aufbau](#aufbau) |
 | Training, Auswertung, Kartenserver | [SpriteGen](https://github.com/MoFrei98/SpriteGen) |
@@ -148,7 +148,7 @@ Kommandozeile, das Spiel nutzt es nicht.
 
 ## Entstehung
 
-Verlauf, Entscheidungen mit Begründung, Abweichungen vom Game Design Document und offene Punkte stehen im
+Verlauf, Entscheidungen mit Begründung und Abweichungen vom Game Design Document stehen im
 [Projektverlauf](PROJEKTVERLAUF.md). Geplant wurde über [Issues](https://github.com/MoFrei98/DorfGen/issues) und
 [Milestones](https://github.com/MoFrei98/DorfGen/milestones).
 

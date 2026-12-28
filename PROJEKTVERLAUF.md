@@ -1,10 +1,10 @@
 # DorfGen – Projektverlauf und Entscheidungen
 
-Stand: 28.12.2026
+Stand: 28.12.2026, abgeschlossen mit der Abgabe der Arbeit
 
-Dieses Dokument hält fest, wie DorfGen bisher entstanden ist, welche Entscheidungen dabei gefallen
-sind und warum, wo die Umsetzung vom Game Design Document (GDD) abweicht und was offen ist. Was das
-Spiel ist, wie man es bedient und einrichtet, steht in der [README](README.md).
+Dieses Dokument hält fest, wie DorfGen entstanden ist, welche Entscheidungen dabei gefallen sind und
+warum und wo die Umsetzung vom Game Design Document (GDD) abweicht. Was das Spiel ist, wie man es
+bedient und einrichtet, steht in der [README](README.md).
 
 ## Ausgangslage
 
@@ -51,6 +51,7 @@ Modelle und stellt den Kartenserver `card-server`, DorfGen ist das Spiel. Sprite
 | 21.12.2026 | `8bb995c` | – | „Spielfeld laden“ im Hauptmenü |
 | 27.12.2026 | `5a80894` | – | Aktueller Titel der Arbeit im Hauptmenü, Abweichung vom GDD zu „An Nachbarn anpassen“ nachgetragen |
 | 28.12.2026 | `9e00d4c` | – | Repository öffentlich und für die Abgabe aufgeräumt: README neu gegliedert, Ordner `anhang/` mit Bildschirmfotos und gespeicherten Spielfeldern, Bilder der README in `docs/`, alter Name SpriteGenLM ersetzt (Entscheidung 43) |
+| 28.12.2026 | noch offen | #7 | Projekt abgeschlossen: offene Punkte aus der Dokumentation entfernt, Issue #7 und Milestone 2 geschlossen |
 
 ### Issues
 
@@ -58,11 +59,11 @@ Modelle und stellt den Kartenserver `card-server`, DorfGen ist das Spiel. Sprite
 |---|---|---|
 | #1 | Spielfeld | geschlossen mit `48be016` |
 | #2 | Hauptmenü | geschlossen am 14.10.2026 per Kommentar, umgesetzt in `92db410` |
-| #3 | Live-Generierung: echten Python-Generator anbinden | geschlossen am 04.11.2026 per Kommentar mit Messwerten; erledigt durch `card-server` aus SpriteGen, der optionale Punkt bleibt offen |
+| #3 | Live-Generierung: echten Python-Generator anbinden | geschlossen am 04.11.2026 per Kommentar mit Messwerten; erledigt durch `card-server` aus SpriteGen, der optionale Punkt entfiel |
 | #4 | Kamera: Spielfeld verschieben und zoomen | geschlossen mit `d3cfe4c` |
 | #5 | Startkarte durch echte Karte ersetzen | erledigt anders als geplant: Es gibt keine Startkarte mehr (Entscheidung 37), geschlossen mit `599776d` |
 | #6 | Spielfeld: lückenloses Wabenmuster statt Rechteckraster | nachträglich angelegt, geschlossen mit `30e2fdb` |
-| #7 | Einstellungen: eigene Szene für Kartenquelle, Server und Anzeige | offen, für nach dem MVP vorgemerkt |
+| #7 | Einstellungen: eigene Szene für Kartenquelle, Server und Anzeige | geschlossen am 28.12.2026 als nicht umgesetzt: Das GDD schließt ein Einstellungsmenü fürs MVP aus, das Projekt endet mit der Abgabe |
 
 ## Entscheidungen
 
@@ -143,7 +144,7 @@ Modelle und stellt den Kartenserver `card-server`, DorfGen ist das Spiel. Sprite
     direkt gegenüberstellen, deshalb steht die Modellwahl obenan. Die Quelle stand zunächst nur im
     Asset Kartenquelle und war im Spiel nicht umschaltbar. Seit dem 04.11.2026 wählt sie ein
     Schiebeschalter „Live-Generierung“ im Panel, wie er steht, regelt Entscheidung 32. Eine eigene
-    Einstellungen-Szene ist als #7 vorgemerkt.
+    Einstellungen-Szene (#7) wurde nicht umgesetzt.
 20. **Kartenordner und Server je Modell.** So passt das Spiel zu SpriteGen, ohne dass dort etwas
     geändert werden muss: `export-cards --out …/Cards/<modell>` und `card-server` mit dem Port des
     Modells. Hält ein Server später beide Modelle, reichen andere Adressen, etwa
@@ -344,14 +345,3 @@ Anhang A der Arbeit angegeben. Alle Commits nach dem leeren Ausgangsprojekt trag
   meldete am 21.12.2026 „Not allowed to override geometry on sprite“, und „Error Pause“ hielt den
   Play-Modus an. Nach `await Awaitable.NextFrameAsync()` lädt es fehlerfrei, ebenso über den Button.
 - **Git LFS ist Pflicht.** Ohne LFS fehlen nach dem Klonen Grafiken und Schriften.
-
-## Offene Punkte
-
-- **Dateidialog im Build:** Speichern und Laden sind im Editor geprüft, in einem Windows-Build noch
-  nicht.
-- **Kamera:** Das Spielfeld lässt sich ganz aus dem Bild schieben. Eine Begrenzung oder eine Taste
-  „zurück zur Mitte“ wäre für Vorführungen hilfreich.
-- **Vorgenerierte Karten:** Für alle Kartenarten liegen nur Platzhalter (angelegt von „Szenen neu
-  aufbauen“). Echte Karten schreibt `export-cards` aus SpriteGen, etwa aus `gan-sdxl-001` und
-  `lora-sdxl-001`. Live kommen alle vier Arten einschließlich Haus vom Server, geprüft am 07.12.2026.
-  Echte Karten ohne Modelle zeigen die gespeicherten Spielfelder in `anhang/`.
