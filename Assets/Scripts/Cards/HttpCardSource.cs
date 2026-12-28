@@ -12,7 +12,7 @@ namespace DorfGen.Cards
 {
     /// <summary>
     /// Live-Karten von einem lokalen Python-Server, passend zu card-server aus
-    /// SpriteGenLM: <c>GET &lt;endpoint&gt;?type=wiese</c> muss mit einem PNG oder JPG
+    /// SpriteGen: <c>GET &lt;endpoint&gt;?type=wiese</c> muss mit einem PNG oder JPG
     /// antworten. Mit Nachbarkarten geht die Anfrage als <c>POST</c> mit JSON an
     /// dieselbe Adresse. Ein lauffaehiges Beispiel ohne Modell liegt unter
     /// <c>Tools/card_server_example.py</c>.
@@ -31,7 +31,7 @@ namespace DorfGen.Cards
         /// <summary>So viel einer Fehlerantwort landet hoechstens in der Meldung.</summary>
         const int MaxErrorBodyLength = 200;
 
-        /// <summary>Standardport von card-server (server.port in configs/game.yaml von SpriteGenLM).</summary>
+        /// <summary>Standardport von card-server (server.port in configs/game.yaml von SpriteGen).</summary>
         const int DefaultServerPort = 8000;
 
         /// <summary>
@@ -120,7 +120,7 @@ namespace DorfGen.Cards
                 if (sent > 0 && request.responseCode is 405 or 501)
                     throw new CardSourceException(
                         $"Server auf Port {port} nimmt keine Nachbarn an (Fehler {request.responseCode}). " +
-                        "card-server aus SpriteGenLM aktualisieren oder 'An Nachbarn anpassen' ausschalten.");
+                        "card-server aus SpriteGen aktualisieren oder 'An Nachbarn anpassen' ausschalten.");
 
                 string body = request.downloadHandler.text ?? string.Empty;
                 if (body.Length > MaxErrorBodyLength)
@@ -154,7 +154,7 @@ namespace DorfGen.Cards
         }
 
         /// <summary>
-        /// Rumpf fuer <c>POST /generate</c> wie in server.py von SpriteGenLM:
+        /// Rumpf fuer <c>POST /generate</c> wie in server.py von SpriteGen:
         /// <c>{"type":"wald","neighbors":{"e":"&lt;PNG base64&gt;","nw":"..."}}</c>. Je Richtung
         /// die Bytes, aus denen die Nachbarkarte entstand - PNG oder JPG, card-server
         /// schneidet daraus wie das Spiel die groesste Wabe. Leere Eintraege fehlen.

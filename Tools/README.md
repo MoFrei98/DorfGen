@@ -1,14 +1,8 @@
 # Karten aus Python anzeigen
 
-Im Spielfeld wählst du links die Kartenart (Wiese, Wald, Feld, Haus) und das Modell (LoRA-Diffusion
+Im Spielfeld wählt das Panel links die Kartenart (Wiese, Wald, Feld, Haus) und das Modell (LoRA-Diffusion
 oder GAN-Baseline). Die Kartenarten entsprechen den Klassen der Modelle laut Forschungsdesign
-(Entscheidung vom 09.11.2026).
-Live liefert `card-server` aus SpriteGenLM Haus seit dem 19.11.2026 (`haus` in `configs/game.yaml`),
-sofern der Lauf die Klasse kennt: ab `gan-sdxl-001` und `lora-sdxl-001`. Ältere Läufe kennen Haus nicht.
-Das liest das Spiel aus der Statusseite des Servers und schreibt im Live-Modus „nur vorgeneriert“ unter
-Haus; ein Klick legt dann eine vorgenerierte Haus-Karte. Vorgeneriert liegen für Haus Platzhalter, bis
-`export-cards` echte Karten ablegt.
-Ein Klick auf ein freies Feld holt ein Bild des gewählten Modells und legt es
+(Entscheidung vom 09.11.2026). Ein Klick auf ein freies Feld holt ein Bild des gewählten Modells und legt es
 als Karte ab. Unity schneidet aus jedem PNG oder JPG die größte Wabe (Sechseck
 mit Spitze oben) aus, die hineinpasst, und setzt sie genau in eine Zelle – egal
 wie groß das Bild ist.
@@ -42,22 +36,22 @@ Assets/StreamingAssets/Cards/gan/haus/
 ```
 
 Python legt seine Ergebnisse einfach dort ab, je Modell in dessen Ordner. Mit
-SpriteGenLM etwa:
+SpriteGen etwa:
 
 ```
-export-cards --run lora-001 --out <Spiel>/Assets/StreamingAssets/Cards/lora
-export-cards --run gan-001  --out <Spiel>/Assets/StreamingAssets/Cards/gan
+export-cards --run <lauf> --out <Spiel>/Assets/StreamingAssets/Cards/lora
+export-cards --run <lauf> --out <Spiel>/Assets/StreamingAssets/Cards/gan
 ```
 
 Neue Dateien findet Unity beim nächsten Klick, ohne Neustart. Die
-`platzhalter_*.png` kannst du löschen, sobald echte Karten da sind. Ein
+`platzhalter_*.png` lassen sich löschen, sobald echte Karten da sind. Ein
 Neuaufbau der Szenen legt sie nur wieder an, wenn ein Ordner ganz leer ist. Ein
 Abzeichen oben in der Wabe zeigt, zu welchem Modell ein Platzhalter gehört:
 blau für LoRA, terrakotta für GAN.
 
-Einen anderen Ordner, zum Beispiel direkt den Ausgabeordner deines
-Python-Projekts, stellst du im Asset **Kartenquelle** unter
-*Pregenerated Folder* ein: relativ zu StreamingAssets oder als absoluter Pfad.
+Einen anderen Ordner, zum Beispiel direkt den Ausgabeordner des
+Python-Projekts, nimmt das Asset **Kartenquelle** unter
+*Pregenerated Folder* auf: relativ zu StreamingAssets oder als absoluter Pfad.
 Darin erwartet Unity dieselben Unterordner `lora/` und `gan/`.
 
 ## Live
@@ -79,12 +73,12 @@ GET http://127.0.0.1:8001/generate?type=wiese    GAN-Baseline
   in den Player Settings *Allow downloads over HTTP* auf *Always allowed*, denn laut Unity-Doku
   sperrt „Not allowed“ HTTP ohne Ausnahme, also auch zu localhost.
 
-Mit SpriteGenLM läuft immer nur einer der beiden Server (Entscheidung dort vom
+Mit SpriteGen läuft immer nur einer der beiden Server (Entscheidung dort vom
 04.11.2026), damit sich die Modelle nicht GPU und Grafikspeicher teilen:
 
 ```
-card-server --run lora-hex-001              LoRA auf Port 8000
-card-server --run gan-hex-001 --port 8001   GAN auf Port 8001
+card-server --run <lauf>               LoRA auf Port 8000
+card-server --run <lauf> --port 8001   GAN auf Port 8001
 ```
 
 Zum Wechseln den laufenden Server mit Strg+C beenden, den anderen starten und im
@@ -104,7 +98,7 @@ Steht in den Klammern ein anderes Modell als das gewählte, lehnt das Spiel die
 Karte ab. Das passiert etwa, wenn ein GAN-Server ohne `--port 8001` auf dem
 LoRA-Port gestartet wurde – sonst läge unbemerkt eine GAN-Karte unter LoRA.
 Server ohne diese Zeile (`card-server --solid`, fremde Server) werden nicht
-geprüft. Ändert sich das Format der Zeile in SpriteGenLM, muss `StatusPattern`
+geprüft. Ändert sich das Format der Zeile in SpriteGen, muss `StatusPattern`
 in `HttpCardSource.cs` mitziehen.
 
 Darunter listet `card-server` je Kartenart eine eingerückte Zeile, etwa
@@ -130,7 +124,7 @@ python Tools/card_server_example.py --model lora
 python Tools/card_server_example.py --model gan
 ```
 
-Für den echten Generator ersetzt du darin nur `generate_card()`.
+Für einen echten Generator genügt es, darin `generate_card()` zu ersetzen.
 
 ### Nachbarn: nur LoRA
 
@@ -146,7 +140,7 @@ Content-Type: application/json
 ```
 
 - **Richtungen:** `e`, `ne`, `nw`, `w`, `sw`, `se`, gegen den Uhrzeigersinn ab
-  rechts, Norden oben (`HexDirection.cs`, in SpriteGenLM `DIRECTIONS` in
+  rechts, Norden oben (`HexDirection.cs`, in SpriteGen `DIRECTIONS` in
   `neighbors.py`). Nur belegte Zellen, jede höchstens einmal.
 - **Bilder:** je Nachbar genau die Bytes, aus denen seine Karte entstand, also
   PNG oder JPG wie geliefert. Karten, die noch laden, fehlen. Liegt daneben

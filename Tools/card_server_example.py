@@ -11,7 +11,7 @@ Steht im Spiel "An Nachbarn anpassen" an (nur LoRA), kommt die Anfrage als
 POST /generate mit JSON: {"type": "wald", "neighbors": {"e": "<PNG base64>", ...}},
 Richtungen e, ne, nw, w, sw, se. Dieser Server nimmt sie an, nutzt die Nachbarn
 aber nicht und sagt das im Antwortkopf X-Neighbor-Mode: ignored. card-server aus
-SpriteGenLM malt die Karte beim LoRA in die Raender der Nachbarn hinein (inpaint).
+SpriteGen malt die Karte beim LoRA in die Raender der Nachbarn hinein (inpaint).
 
     python Tools/card_server_example.py [--model lora|gan] [--port <port>] [--delay 1.0] [--cards <ordner>]
 
@@ -63,7 +63,7 @@ class CardRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/":
-            # Statusseite im Format von card-server (SpriteGenLM). Unity liest daraus
+            # Statusseite im Format von card-server (SpriteGen). Unity liest daraus
             # das Modell und lehnt Karten ab, wenn auf dem Port das falsche laeuft.
             self._send_text(200, f"SpriteGen-Kartenserver: Lauf beispiel ({self.model}), Schritt 0")
             return
@@ -74,7 +74,7 @@ class CardRequestHandler(BaseHTTPRequestHandler):
         self._send_card(parse_qs(url.query).get("type", [""])[0], {})
 
     def do_POST(self):
-        """Karte mit den Bildern der Nachbarzellen, wie card-server aus SpriteGenLM."""
+        """Karte mit den Bildern der Nachbarzellen, wie card-server aus SpriteGen."""
         if urlparse(self.path).path != "/generate":
             self._send_text(404, "Unbekannter Pfad - erwartet wird POST /generate")
             return

@@ -85,7 +85,7 @@ namespace DorfGen.UI
 
         /// <summary>
         /// Kann der Schalter "An Nachbarn anpassen" gerade wirken? Nur bei LoRA und live:
-        /// card-server nutzt die Nachbarn nur fuer das LoRA (Inpainting, SpriteGenLM
+        /// card-server nutzt die Nachbarn nur fuer das LoRA (Inpainting, SpriteGen
         /// vom 07.12.2026), vorgenerierte Karten stehen schon fest.
         /// </summary>
         public bool NeighborsAvailable =>

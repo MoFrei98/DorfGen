@@ -1,6 +1,6 @@
 # DorfGen – Projektverlauf und Entscheidungen
 
-Stand: 27.12.2026
+Stand: 28.12.2026
 
 Dieses Dokument hält fest, wie DorfGen bisher entstanden ist, welche Entscheidungen dabei gefallen
 sind und warum, wo die Umsetzung vom Game Design Document (GDD) abweicht und was offen ist. Was das
@@ -25,6 +25,9 @@ DorfGen ist der Unity-Demonstrator zur Bachelorarbeit „Stilkonsistente Generie
 Technische Basis ist Unity 6000.5.7f1 aus der 2D-Vorlage mit Universal Render Pipeline. Eingaben
 laufen ausschließlich über das neue Input System, die Oberfläche über uGUI und TextMeshPro.
 
+Zur Arbeit gehören drei Projekte: TrainDataGen erzeugt die Rohbilder, SpriteGen trainiert und bewertet die
+Modelle und stellt den Kartenserver `card-server`, DorfGen ist das Spiel. SpriteGen hieß früher SpriteGenLM.
+
 ## Verlauf
 
 | Datum | Commit | Issue | Inhalt |
@@ -38,12 +41,16 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | 30.10.2026 | `2897577` | – | Kartenarten auf Wiese, Wald und Feld umgestellt |
 | 30.10.2026 | `232b1dc` | – | README ergänzt |
 | 04.11.2026 | `e3d9271` | – | Panel wählt das Modell (LoRA-Diffusion oder GAN-Baseline) statt der Quelle, Kartenordner und Server je Modell |
-| 04.11.2026 | `93dc43d` | #3 | Live-Anbindung an `card-server`: Einstellungen als Asset, Modellprüfung über die Statusseite, HTTP zu localhost erlaubt, Schalter „Live-Generierung“ im Panel |
+| 04.11.2026 | `22aa0be` | – | Projektverlauf und Entscheidungen dokumentiert |
+| 04.11.2026 | `93dc43d` | #3 | Live-Anbindung an `card-server`: Einstellungen als Asset, Modellprüfung über die Statusseite, HTTP zu localhost erlaubt, Schalter „Live-Generierung“ im Panel. Eingecheckt erst am 19.11.2026, zusammen mit der nächsten Zeile |
 | 19.11.2026 | `93dc43d` | – | Karten per Rechtsklick entfernen, „Alles zurücksetzen“, Live-Schalter folgt der Erreichbarkeit des Servers, Live-Lampe, Ladekreis, Kartenart Haus, Panel neu geordnet, Kartenarten ohne Live-Modell als „nur vorgeneriert“ |
 | 07.12.2026 | `f15624a` | – | Spiel fragt den Server alle 3 s ab, Häuser von `gan-sdxl-001` und `lora-sdxl-001` live im Spiel geprüft. Schalter „An Nachbarn anpassen“ für LoRA: Bilder der Nachbarkarten gehen per `POST` an `card-server` |
 | 08.12.2026 | `1d596a2` | – | Paket `com.unity.pipeline` für die Unity CLI: Kompilieren, Play-Modus, Karten legen und Spielansicht aufnehmen ohne Maus |
+| 08.12.2026 | `959e593` | – | Zweck des Beispielservers dokumentiert |
 | 21.12.2026 | `599776d` | #5 | Spielfeld beginnt leer, die erste Karte darf überall liegen. Spielfeld als JSON speichern und laden, samt Kartenbildern und Ansicht, über den Dateidialog von Windows |
 | 21.12.2026 | `8bb995c` | – | „Spielfeld laden“ im Hauptmenü |
+| 27.12.2026 | `5a80894` | – | Aktueller Titel der Arbeit im Hauptmenü, Abweichung vom GDD zu „An Nachbarn anpassen“ nachgetragen |
+| 28.12.2026 | noch offen | – | Repository öffentlich und für die Abgabe aufgeräumt: README neu gegliedert, Ordner `anhang/` mit Bildschirmfotos und gespeicherten Spielfeldern, Bilder der README in `docs/`, alter Name SpriteGenLM ersetzt (Entscheidung 43) |
 
 ### Issues
 
@@ -51,7 +58,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 |---|---|---|
 | #1 | Spielfeld | geschlossen mit `48be016` |
 | #2 | Hauptmenü | geschlossen am 14.10.2026 per Kommentar, umgesetzt in `92db410` |
-| #3 | Live-Generierung: echten Python-Generator anbinden | geschlossen am 04.11.2026 per Kommentar mit Messwerten; erledigt durch `card-server` aus SpriteGenLM, der optionale Punkt bleibt offen |
+| #3 | Live-Generierung: echten Python-Generator anbinden | geschlossen am 04.11.2026 per Kommentar mit Messwerten; erledigt durch `card-server` aus SpriteGen, der optionale Punkt bleibt offen |
 | #4 | Kamera: Spielfeld verschieben und zoomen | geschlossen mit `d3cfe4c` |
 | #5 | Startkarte durch echte Karte ersetzen | erledigt anders als geplant: Es gibt keine Startkarte mehr (Entscheidung 37), geschlossen mit `599776d` |
 | #6 | Spielfeld: lückenloses Wabenmuster statt Rechteckraster | nachträglich angelegt, geschlossen mit `30e2fdb` |
@@ -109,35 +116,35 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     Dateien findet das Spiel beim nächsten Klick, ohne Neustart. Python kann seine Ergebnisse direkt
     dort ablegen.
 15. **Live:** `GET <server>?type=<kennung>` mit 120 Sekunden Zeitlimit, ein Port je Modell (LoRA auf
-    8000, GAN auf 8001). Es läuft immer nur einer der beiden Server, so hat es SpriteGenLM am
+    8000, GAN auf 8001). Es läuft immer nur einer der beiden Server, so hat es SpriteGen am
     04.11.2026 entschieden: Die Modelle teilen sich dann nicht GPU und Grafikspeicher, und die Latenz
-    je Karte bleibt je Modell messbar. Der echte Server ist `card-server` aus SpriteGenLM. Der
+    je Karte bleibt je Modell messbar. Der echte Server ist `card-server` aus SpriteGen. Der
     Beispielserver in `Tools/` kommt ohne Abhängigkeiten aus und bleibt bewusst im Repository
     (08.12.2026): Wer nur DorfGen hat, etwa aus dem Anhang der Arbeit, kann damit den Live-Modus ohne
-    SpriteGenLM, Modelle und GPU durchspielen. Er liefert nur vorhandene Bilder aus den Kartenordnern,
+    SpriteGen, Modelle und GPU durchspielen. Er liefert nur vorhandene Bilder aus den Kartenordnern,
     nutzt keine Nachbarn und muss bei jeder Änderung am Protokoll mitgezogen werden. Gemessen am
     04.11.2026 (RTX 5070 Ti): eine LoRA-Karte braucht 1,15 bis 1,45 s, eine GAN-Karte 8 bis 19 ms,
     der Start bis zur Bereitschaft 10,1 s bzw. 4,3 s. Das Zeitlimit von 120 s reicht damit deutlich.
 16. **Jedes Bild passt unabhängig von seiner Auflösung in eine Zelle.** Die Pixel pro Unit entsprechen
-    der Wabenhöhe im Bild. Damit die Pixelart scharf bleibt, liefert SpriteGenLM jede Karte per
+    der Wabenhöhe im Bild. Damit die Pixelart scharf bleibt, liefert SpriteGen jede Karte per
     Nearest-Neighbor auf 512 px vergrößert. Unity verkleinert dann nur noch.
 17. **Zuschnitt auf die Wabe über die Sprite-Form, nicht über Transparenz.** Bei einer Alphamaske
     überlagern sich die halbtransparenten Randpixel zweier Nachbarn, und der Hintergrund scheint als
     helle Fuge durch. Mit der Sprite-Form teilen sich Nachbarn exakt dieselbe Kante. Damit diese
     Kanten nicht treppig wirken, steht MSAA auf 4x. Ein quadratisches Bild verliert beim Zuschnitt
     rund 35 % seiner Fläche: die vier Ecken und links und rechts je knapp 7 % der Breite. Weil
-    SpriteGenLM die Sprites inzwischen selbst als Waben erzeugt und bewertet (`b4355fb`), und zwar auf
+    SpriteGen die Sprites inzwischen selbst als Waben erzeugt und bewertet (`b4355fb`), und zwar auf
     dieselbe Wabe, die das Spiel ausschneidet, geht dabei nichts verloren.
 18. **Kartenarten Wiese, Wald, Feld und Haus.** Sie entsprechen den Klassen der Modelle laut
     Forschungsdesign. Am 28.10.2026 fiel Haus weg und Natur wurde in Wiese und Wald aufgeteilt, seit der
     Entscheidung vom 09.11.2026 ist Haus als einzelnes Gebäude wieder dabei (seit 19.11.2026 auch im
-    Spiel und live über `card-server`, mit den Läufen `gan-sdxl-001` und `lora-sdxl-001`). Die Kennungen sind dieselben wie in SpriteGenLM (`configs/game.yaml`).
+    Spiel und live über `card-server`, mit den Läufen `gan-sdxl-001` und `lora-sdxl-001`). Die Kennungen sind dieselben wie in SpriteGen (`configs/game.yaml`).
 19. **Im Panel stehen Modell und Quelle.** Der Demonstrator soll LoRA-Diffusion und GAN-Baseline
     direkt gegenüberstellen, deshalb steht die Modellwahl obenan. Die Quelle stand zunächst nur im
     Asset Kartenquelle und war im Spiel nicht umschaltbar. Seit dem 04.11.2026 wählt sie ein
     Schiebeschalter „Live-Generierung“ im Panel, wie er steht, regelt Entscheidung 32. Eine eigene
     Einstellungen-Szene ist als #7 vorgemerkt.
-20. **Kartenordner und Server je Modell.** So passt das Spiel zu SpriteGenLM, ohne dass dort etwas
+20. **Kartenordner und Server je Modell.** So passt das Spiel zu SpriteGen, ohne dass dort etwas
     geändert werden muss: `export-cards --out …/Cards/<modell>` und `card-server` mit dem Port des
     Modells. Hält ein Server später beide Modelle, reichen andere Adressen, etwa
     `…/generate?model=gan`.
@@ -154,7 +161,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     GAN-Server ohne `--port 8001`: Er lauscht auf dem LoRA-Port, und ohne Prüfung läge unbemerkt
     eine GAN-Karte unter LoRA – genau der Vergleich, den der Demonstrator zeigen soll, wäre verfälscht.
     Die Prüfung liest eine Klartextzeile. Ein eigener Antwortkopf in `card-server` wäre robuster,
-    hätte aber eine Änderung an SpriteGenLM gebraucht.
+    hätte aber eine Änderung an SpriteGen gebraucht.
 24. **HTTP ist erlaubt, aber nur zu localhost.** Laut Unity-Doku sperrt die Player-Einstellung
     „Allow downloads over HTTP: Not allowed“ HTTP ohne Ausnahme, also auch zu `127.0.0.1`. Der
     Builder stellt sie deshalb auf „Always allowed“. Damit das keine Lücke öffnet, lehnt
@@ -213,7 +220,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     das Panel im Live-Modus „nur vorgeneriert“ darunter, und ein Klick legt eine vorgenerierte
     Karte. Das ist kein stiller Ersatz: Die Beschriftung kündigt es vorher an, der Status nennt es
     beim Legen. Ohne diese Angabe würde erst nach dem Klick ein Fehler erscheinen.
-36. **„An Nachbarn anpassen“ nur für LoRA, zu Beginn aus.** Laut Entscheidung in SpriteGenLM vom
+36. **„An Nachbarn anpassen“ nur für LoRA, zu Beginn aus.** Laut Entscheidung in SpriteGen vom
     07.12.2026 nutzt `card-server` die Nachbarn nur beim LoRA, es malt die neue Karte per Inpainting
     in deren Ränder hinein. Das GAN kann das nicht. Der Schalter steht unter „Live-Generierung“ und
     ist bei GAN und bei vorgenerierten Karten ausgegraut, darunter steht der Grund. Er steht zu
@@ -270,13 +277,19 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
     Visual-Studio-Berichte und die lokalen Claude-Einstellungen. Grafiken und Schriften liegen in
     Git LFS.
 41. **Planung über GitHub-Issues.** Commits schließen ihr Issue über `Closes #N` und begründen in der
-    Nachricht, warum etwas so umgesetzt ist. Das Repository ist privat.
+    Nachricht, warum etwas so umgesetzt ist. Seit dem 28.12.2026 ist das Repository öffentlich, damit die
+    Arbeit darauf verweisen kann.
 42. **Paket `com.unity.pipeline` für Prüfungen ohne Maus.** Seit 08.12.2026 steuert die Unity CLI den
     offenen Editor: neu kompilieren, Play-Modus starten, per `script eval` Karten legen, die
     Spielansicht als PNG aufnehmen und die Konsole auf Fehler prüfen. Vorher lief das per
     Bildschirmsteuerung, und Fenster, die immer im Vordergrund liegen, verdeckten Teile der
     Spielansicht. Das Paket ist nur ein Werkzeug, das Spiel nutzt es nicht. Es zieht
     `com.unity.nuget.newtonsoft-json` mit.
+43. **Material zur Arbeit liegt in `anhang/`.** Dort stehen die Bildschirmfotos aus Abb. 1 der Arbeit und zwei
+    gespeicherte Spielfelder mit live erzeugten Karten. Die Modelle sind nicht veröffentlicht, mit den
+    Spielfeldern sieht man echte Karten trotzdem im Spiel. Aus dem digitalen Anhang der Arbeit gehört nur
+    `DorfGen.zip` hierher, und das ist dieses Repository als ZIP-Archiv. Auswertung, Motivzahlen und
+    Lizenzangaben gehören zu SpriteGen. Bilder, die nur die README braucht, liegen in `docs/`.
 
 ## Abweichungen vom GDD
 
@@ -287,7 +300,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
 | Kacheltypen Wald, Dorf, Wasser, Wiese, Feld | Wiese, Wald, Feld, Haus | Forschungsdesign, Entscheidung vom 09.11.2026 |
 | Kacheln entstehen isoliert, nahtlose Übergänge (Inpainting mit den Nachbarkanten) sind bewusst ausgeklammert und für den Ausblick vorgemerkt: Beim GAN gingen sie nur mit größerem Umbau, und mit Kontext für nur ein Modell prüfte der Vergleich nicht mehr dieselbe Aufgabe | Schalter „An Nachbarn anpassen“: Das LoRA malt die neue Karte in die Ränder der Nachbarn hinein | nur für LoRA, zu Beginn aus und ausdrücklich zuschaltbar. Der Modellvergleich nutzt weiter isoliert erzeugte Karten, der Schalter zeigt in der Vorführung den Ausblick des GDD. Siehe Entscheidung 36 |
 | Platzierung ohne Regeln | die erste Karte liegt frei, jede weitere muss an eine vorhandene grenzen, ohne Passungsprüfung | hält die Landschaft zusammenhängend |
-| Ein Server startet einmal und hält beide Modelle geladen | je Modell ein Server, live läuft immer nur einer | keine Konkurrenz um GPU und Grafikspeicher, Latenz je Modell messbar (SpriteGenLM, 04.11.2026) |
+| Ein Server startet einmal und hält beide Modelle geladen | je Modell ein Server, live läuft immer nur einer | keine Konkurrenz um GPU und Grafikspeicher, Latenz je Modell messbar (SpriteGen, 04.11.2026) |
 | Esc beendet auf jedem Screen | Esc pausiert im Spielfeld, × beendet | siehe Entscheidung 28 |
 | Hauptmenü mit „Starten“ und „Beenden“ | dazu „Spielfeld laden“ | vorbereitete Spielfelder ohne Umweg vorführen, siehe Entscheidung 38 |
 | Keine Speicherstände | Spielfeld als JSON speichern und laden | Wunsch vom 21.12.2026: gelegte Landschaften festhalten, vorführen und in Python auswerten. Siehe Entscheidung 38 |
@@ -301,7 +314,7 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
    Checkliste testen. Rendering und Eingabe lassen sich nur dort zuverlässig prüfen. Das geht auch
    von der Kommandozeile (Entscheidung 42), etwa:
    ```powershell
-   $env:UNITY_PROJECT_PATH = "F:\Unity\Projects\DorfGen"
+   $env:UNITY_PROJECT_PATH = (Get-Location).Path   # im Ordner des Repositorys
    unity recompile
    unity command editor.playmode start
    unity command capture game_view --output-path "$env:TEMP\dorfgen.png"
@@ -310,8 +323,8 @@ laufen ausschließlich über das neue Input System, die Oberfläche über uGUI u
    ```
 4. Commit mit Begründung und `Closes #N`, dann Push.
 
-Code, Commit-Nachrichten und Dokumentation sind teilweise mit Claude (Claude Code) entstanden.
-Solche Commits tragen eine Zeile `Co-Authored-By`, das lässt sich über die Historie nachvollziehen.
+Code, Commit-Nachrichten und Dokumentation sind überwiegend mit Claude (Claude Code) entstanden, wie in
+Anhang A der Arbeit angegeben. Alle Commits nach dem leeren Ausgangsprojekt tragen eine Zeile `Co-Authored-By`.
 
 ### Fallstricke
 
@@ -340,5 +353,6 @@ Solche Commits tragen eine Zeile `Co-Authored-By`, das lässt sich über die His
 - **Kamera:** Das Spielfeld lässt sich ganz aus dem Bild schieben. Eine Begrenzung oder eine Taste
   „zurück zur Mitte“ wäre für Vorführungen hilfreich.
 - **Vorgenerierte Karten:** Für alle Kartenarten liegen nur Platzhalter (angelegt von „Szenen neu
-  aufbauen“). Echte Karten schreibt `export-cards` aus SpriteGenLM, etwa aus `gan-sdxl-001` und
+  aufbauen“). Echte Karten schreibt `export-cards` aus SpriteGen, etwa aus `gan-sdxl-001` und
   `lora-sdxl-001`. Live kommen alle vier Arten einschließlich Haus vom Server, geprüft am 07.12.2026.
+  Echte Karten ohne Modelle zeigen die gespeicherten Spielfelder in `anhang/`.

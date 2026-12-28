@@ -19,7 +19,7 @@ namespace DorfGen.Playfield
     {
         /// <summary>
         /// Kennung im Protokoll von card-server, wie DIRECTIONS in
-        /// spritegen/generation/neighbors.py (SpriteGenLM): e, ne, nw, w, sw, se.
+        /// src/spritegen/generation/neighbors.py (SpriteGen): e, ne, nw, w, sw, se.
         /// </summary>
         public static string Id(this HexDirection direction) => direction switch
         {

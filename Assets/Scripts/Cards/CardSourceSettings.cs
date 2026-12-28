@@ -9,7 +9,7 @@ namespace DorfGen.Cards
     /// ueberschreibt.
     /// </summary>
     /// <remarks>
-    /// Die Adressen passen zu card-server aus SpriteGenLM: LoRA auf Port 8000,
+    /// Die Adressen passen zu card-server aus SpriteGen: LoRA auf Port 8000,
     /// GAN auf Port 8001. Live laeuft dort immer nur einer der beiden Server.
     /// Ob vorgeneriert oder live, waehlt der Schalter im Kartenpanel: Er steht an,
     /// wenn der Server des gewaehlten Modells antwortet.
