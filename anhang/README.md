@@ -20,15 +20,3 @@ Im Hauptmenü auf „Spielfeld laden“ klicken und eine der beiden JSON-Dateien
 Datei. Modelle, Server und GPU sind dafür nicht nötig. Die trainierten Modelle sind nicht veröffentlicht, deshalb
 sind die Spielfelder der einfachste Weg, echte Karten im Spiel zu sehen. Das Dateiformat beschreibt
 [Tools/README.md](../Tools/README.md#gespeicherte-spielfelder).
-
-## Bezug zum digitalen Anhang
-
-Der digitale Anhang der Arbeit (Anhang C) enthält den Quellcode der drei Projekte als ZIP-Archive und das
-Material der Auswertung. Davon gehört nur `DorfGen.zip` zu diesem Repository, und zwar als ZIP-Archiv des
-Repositorys selbst.
-
-| Im digitalen Anhang | Wo es hingehört |
-|---|---|
-| `DorfGen.zip` | dieses Repository |
-| `SpriteGen.zip`, `Auswertung/`, `Motivzahlen/`, `anhang_lizenzen_lpc.md` | [SpriteGen](https://github.com/MoFrei98/SpriteGen): Training, Messwerte, Abbildungen der Auswertung, Lizenzen der LPC-Grafiken |
-| `TrainDataGen.zip` | [TrainDataGen](https://github.com/MoFrei98/TrainDataGen): Rohbilder erzeugen und Farben angleichen |

@@ -22,7 +22,7 @@ Der Demonstrator zeigt, dass sich beide Modelle über dieselbe Schnittstelle in 
 | Echte Karten ansehen, ohne Modelle und Server | [Gespeicherte Spielfelder](anhang/README.md#spielfelder-ansehen) |
 | Bedienung | [Bedienung](#bedienung) |
 | Wie die Karten ins Spiel kommen | [Kartenquellen](#kartenquellen) |
-| Material zur Arbeit, Bezug zum digitalen Anhang | [`anhang/`](anhang/README.md) |
+| Material zur Arbeit: Bildschirmfotos aus Abb. 1, gespeicherte Spielfelder | [`anhang/`](anhang/README.md) |
 | Entscheidungen, Verlauf, Abweichungen vom GDD, offene Punkte | [PROJEKTVERLAUF.md](PROJEKTVERLAUF.md) |
 | HTTP-Schnittstelle, Kartenordner, Dateiformat der Spielfelder | [Tools/README.md](Tools/README.md) |
 | Quellcode | [Aufbau](#aufbau) |

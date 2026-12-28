@@ -287,9 +287,8 @@ Modelle und stellt den Kartenserver `card-server`, DorfGen ist das Spiel. Sprite
     `com.unity.nuget.newtonsoft-json` mit.
 43. **Material zur Arbeit liegt in `anhang/`.** Dort stehen die Bildschirmfotos aus Abb. 1 der Arbeit und zwei
     gespeicherte Spielfelder mit live erzeugten Karten. Die Modelle sind nicht veröffentlicht, mit den
-    Spielfeldern sieht man echte Karten trotzdem im Spiel. Aus dem digitalen Anhang der Arbeit gehört nur
-    `DorfGen.zip` hierher, und das ist dieses Repository als ZIP-Archiv. Auswertung, Motivzahlen und
-    Lizenzangaben gehören zu SpriteGen. Bilder, die nur die README braucht, liegen in `docs/`.
+    Spielfeldern sieht man echte Karten trotzdem im Spiel. Bilder, die nur die README braucht, liegen in
+    `docs/`.
 
 ## Abweichungen vom GDD
 
