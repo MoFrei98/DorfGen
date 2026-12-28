@@ -51,7 +51,7 @@ Modelle und stellt den Kartenserver `card-server`, DorfGen ist das Spiel. Sprite
 | 21.12.2026 | `8bb995c` | – | „Spielfeld laden“ im Hauptmenü |
 | 27.12.2026 | `5a80894` | – | Aktueller Titel der Arbeit im Hauptmenü, Abweichung vom GDD zu „An Nachbarn anpassen“ nachgetragen |
 | 28.12.2026 | `9e00d4c` | – | Repository öffentlich und für die Abgabe aufgeräumt: README neu gegliedert, Ordner `anhang/` mit Bildschirmfotos und gespeicherten Spielfeldern, Bilder der README in `docs/`, alter Name SpriteGenLM ersetzt (Entscheidung 43) |
-| 28.12.2026 | noch offen | #7 | Projekt abgeschlossen: offene Punkte aus der Dokumentation entfernt, Issue #7 und Milestone 2 geschlossen |
+| 28.12.2026 | `41242ce` | #7 | Projekt abgeschlossen: offene Punkte aus der Dokumentation entfernt, Issue #7 und Milestone 2 geschlossen |
 
 ### Issues
 
